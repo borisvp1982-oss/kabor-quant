@@ -1,4 +1,4 @@
-# KaBor Quant 9.4.4 — papel y cuentas sandbox de MyFundedPerps
+# KaBor Quant 9.7.6 — papel y cuentas sandbox de MyFundedPerps
 
 Un solo programa ejecuta varios bots a la vez con datos de MyFundedPerps en tiempo real y un panel web central.
 Cada bot funciona **en papel** (como hasta la 4.0) o, si lo activas, **también en una o varias cuentas sandbox**:
@@ -8,6 +8,267 @@ las mismas señales, el mismo stop y el mismo objetivo se convierten en órdenes
 
 Desde la 9.2.1: **X.Y** para cambios importantes (funciones nuevas, cambios en el núcleo) y **X.Y.Z** para
 cambios menores (pantallas, arreglos, textos).
+
+## Qué hay de nuevo en la 9.7.6: el asistente pide la clave de los precios
+
+* `./bot.sh configurar` pregunta ahora la **clave real de solo lectura para los precios** (`FP_DATA_KEY`) y explica
+  por qué hace falta. Vacía, KaBor usa la de tu primera cuenta real de Cuentas.
+* **Arreglo.** `./bot.sh configurar` reescribía config.env y perdía los ajustes que no pregunta (por ejemplo el
+  token del conector SMT, `FP_MCP_TOKEN`). Ahora los conserva al final, en «Otros».
+* Versión publicada en GitHub con la guía en inglés actualizada.
+
+Se instala igual que la 9.4, con `kabor_9.7.6_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.7.5: clave real para los precios de MyFundedPerps (urgente)
+
+* **Arreglo urgente.** Desde el 1/12/2026 a las 17:00 UTC el stream de mercado de MyFundedPerps exige, además de la
+  compresión de la 9.7.4, una **clave real** (`fp_live_`, basta de solo lectura) en cada conexión. KaBor usa la de
+  la primera cuenta real dada de alta en Cuentas; si prefieres otra (por ejemplo una de solo lectura), ponla en
+  config.env como `FP_DATA_KEY=fp_live_…`. Sin ninguna, el registro lo dice claramente.
+* **Sin tormenta de reconexiones.** Si MFP rechaza la conexión de datos, KaBor espera (5 min por clave o
+  compresión, lo que pida MFP si es por límite) en vez de reintentar sin parar. Así no se gastan las 30 conexiones
+  por minuto que MFP permite por IP y las conexiones de las cuentas de sandbox no se quedan en «conectando».
+* **Panel**: las mini gráficas se dan por perdidas a los 15 s; antes una petición colgada podía dejar el navegador
+  sin conexiones libres y el panel no cargaba ni con F5.
+
+Se instala igual que la 9.4, con `kabor_9.7.5_raspberry.zip` (si no lo hiciste con la 9.7.4, instala también
+`websockets`: `~/kcbot2/venv/bin/pip install websockets`).
+
+## Qué hay de nuevo en la 9.7.4: compresión en el stream de MyFundedPerps (urgente)
+
+* **Arreglo urgente.** Desde el 1/12/2026 el stream de mercado de MyFundedPerps rechaza las conexiones sin
+  compresión (error 400 «compression_required»). Los bots se quedaban en «Cargando historial», sin precios ni
+  gráficos, y sin poder operar. KaBor ahora se conecta con compresión (permessage-deflate) mediante el paquete
+  `websockets` (nuevo archivo `ws_compat.py`); la conexión de las cuentas también la usa.
+* **Hay que instalar el paquete nuevo** una vez: `~/kcbot2/venv/bin/pip install websockets` (install.sh ya lo
+  incluye para instalaciones nuevas). Sin él KaBor arranca, pero avisa en el registro y MFP seguirá rechazando
+  la conexión.
+
+Se instala igual que la 9.4, con `kabor_9.7.4_raspberry.zip`, más el paso del paquete.
+
+## Qué hay de nuevo en la 9.7.3: «Bots» legible en el menú de arriba
+
+* **Arreglo.** Con el tema KaBor y el menú arriba, el botón «Bots» (o «Herramientas») marcado como sección actual
+  tenía el texto casi del color del fondo. Ahora va en blanco.
+
+Se instala igual que la 9.4, con `kabor_9.7.3_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.7.2: mini gráficas sin parpadeo
+
+* **Arreglo.** La mini gráfica de las tarjetas de activo desaparecía y se volvía a dibujar cada vez que el panel se
+  actualizaba. Ahora se pinta al momento con la última que tenía y solo se piden velas nuevas cada 5 minutos.
+* **Arreglo.** En los temas basados en Lima (también un Tierra cargado como .json) la inicial del usuario no se veía
+  sobre el círculo oscuro.
+
+Se instala igual que la 9.4, con `kabor_9.7.2_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.7.1: tarjetas de activo sin solaparse
+
+* **Arreglo.** En el móvil, y con el tema Cristal, la tarjeta de un activo desplegada se veía encima de la siguiente
+  y se mezclaban los textos. Ahora, en el móvil (o en pantallas de una columna) la tarjeta se despliega en su
+  sitio y empuja a las de abajo; en el ordenador sigue flotando por encima, pero opaca en todos los temas.
+
+Se instala igual que la 9.4, con `kabor_9.7.1_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.7: los bots agrupados por activo
+
+* **Resumen por activo.** Los bots se agrupan en una tarjeta por activo (XAU, BTC, NAS100…) con su precio, la
+  variación y la gráfica de las últimas 24 h, y el resultado conjunto de sus bots: hoy, semana y total en R.
+  Si alguno opera en una cuenta real lleva la etiqueta **REAL**; si opera en sandbox, **SANDBOX**. GOLD y XAU, y
+  NAS100 y XYZ100, cuentan como el mismo activo.
+* **Al pasar el ratón** la tarjeta crece un poco y despliega sus bots (estado, modo y R de hoy, o la operación
+  abierta con su R en directo), las operaciones y el % de acierto. En el móvil, el primer toque la despliega y el
+  segundo abre el activo.
+* **Página del activo** (al pulsar la tarjeta): totales del activo, gráfica del precio (1 semana, 1 mes o 6 meses)
+  y una tabla con el desglose de cada bot: modo, cuentas, hoy, semana, total, operaciones, % de acierto, profit
+  factor, posición y curva. Al pulsar un bot se abre su panel; «Ajustes» va directo a su configuración.
+* **Por activo / Por bot**: encima de las tarjetas eliges cómo verlos. «Por bot» es la vista de siempre. Cada
+  navegador recuerda su elección.
+* Arreglo: en el tema Tierra la etiqueta REAL vuelve a verse en rojo.
+* El motor no cambia.
+
+Se instala igual que la 9.4, con `kabor_9.7_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.6.2: el estilo «Tierra»
+
+* **Estilo nuevo «Tierra»**, en **Ajustes → Temas**: fondo crema con un degradado suave de melocotón, tarjetas
+  crema muy redondeadas, carbón para lo activo y tres colores de tierra (terracota, mostaza y verde bosque). Las
+  cuatro cifras del Resumen van en bloques de color. Letra **Outfit** (incluida, licencia OFL). Menú arriba en
+  pastillas, como Lima. Versión oscura en carbón.
+* Los colores de los bloques son decorativos: si una cifra es positiva o negativa lo dice su signo.
+
+Se instala igual que la 9.4, con `kabor_9.6.2_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.6.1: GOLD en el bot nuevo
+
+* **Arreglo.** Al crear un bot, «Símbolo» proponía GOLD aunque ya no estuviera en tu lista de instrumentos (es el
+  valor por defecto de fábrica). Ahora, si no está, usa su equivalente (XAU) o el primero de tu lista.
+
+Se instala igual que la 9.4, con `kabor_9.6.1_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.6: el estilo «KaBor»
+
+* **Estilo nuevo del panel, el propio de KaBor**, y desde ahora el que sale por defecto. Parte del logo y de las
+  plataformas de trading profesionales:
+  * azul marino del hexágono para el menú y los fondos, y el **dorado como único acento**;
+  * **IBM Plex Sans** para el texto e **IBM Plex Mono** para todas las cifras (R, precios, porcentajes, tablas y
+    cinta de precios), alineadas como en una terminal;
+  * plano y preciso: líneas finas en vez de sombras, esquinas pequeñas, títulos de tarjeta en versalitas con un
+    pequeño hexágono dorado y una rejilla muy suave de fondo;
+  * versión clara y oscura (sigue la del sistema).
+* Las fuentes van dentro del programa (`web/fonts/`, licencia OFL), así que funcionan sin internet.
+* Cristal, Lima y Clásico siguen disponibles en **Ajustes → Temas**. Quien ya tenga uno elegido lo conserva; para
+  probar el nuevo, elige «KaBor». Los temas propios (.json) pueden partir de `"base": "kabor"`.
+* Arreglo: el estado de las cuentas («evaluación», «fondeada»…) ya se traduce.
+* El motor no cambia: mismos bots, mismas órdenes, mismos datos.
+
+Se instala igual que la 9.4, con `kabor_9.6_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.5.7: el id de la posición real
+
+* **Arreglo (la causa de fondo).** En la cuenta real, justo después de llenarse la orden, la posición aún no
+  aparecía en el stream, así que KaBor la guardaba sin su id. Sin id no podía pedir su cierre a MyFundedPerps: lo
+  anotaba con 0 $, motivo «desconocido» y la hora a la que notó el cierre (04:00 UTC en vez de las 03:28 reales).
+  Ahora:
+  * tras el llenado espera hasta 3 s a que aparezca la posición y, si no, la busca por REST;
+  * si aun así se queda sin id, lo recupera en la siguiente vela;
+  * al cerrar sin id, busca entre las posiciones cerradas la del mismo mercado y lado abierta a la hora de la
+    entrada.
+* La conciliación también empareja por la **hora de apertura**, que es la fiable (antes solo por la de cierre, que
+  en la operación del 28/11 estaba 32 min desplazada). Así se corrige sola esa operación.
+* Una prueba más (57 en total).
+
+Se instala igual que la 9.4, con `kabor_9.5.7_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.5.6: conciliación que no se pierde
+
+* **Arreglo.** La conciliación de la 9.5.5 solo se lanzaba al arrancar, y en ese momento la cuenta real a menudo
+  aún no está lista: no llegaba a hacerse. Ahora se repite cada 10 minutos (al cerrar vela y sin posición abierta)
+  hasta que todos los cierres de los últimos 7 días tienen su importe de MyFundedPerps.
+* Si un cierre se anotó sin el id de la posición, se busca entre las posiciones cerradas de la cuenta la del mismo
+  mercado y lado cerrada a ±5 minutos.
+* Si MyFundedPerps no devuelve el resultado de una posición, queda en el registro (una vez) con el motivo y los
+  campos que sí trae, para poder ajustarlo.
+
+Se instaló igual que la 9.4, con `kabor_9.5.6_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.5.5: el resultado real, de verdad
+
+* **Arreglo.** El stream de la cuenta de MyFundedPerps avisa del cierre de una posición, pero no trae su resultado
+  (va en los fills). KaBor lo anotaba como 0 $ (y la operación del bot salía con 0,00 $). Ahora, si el cierre llega
+  sin resultado, KaBor pide la posición por REST, que sí lo trae junto con las comisiones y el funding, y anota el
+  **resultado neto**: realized_pnl − comisiones + funding. En las notas de `ejecuciones.csv` queda el bruto y las
+  comisiones, para compararlo con el diario de MFP.
+* **Conciliación.** Al arrancar, y dos minutos después de un cierre sin resultado, KaBor revisa los cierres de los
+  últimos 7 días que se anotaron sin resultado o sin comisiones y los corrige con el importe de MyFundedPerps (nota
+  «conciliado»). Así se arregla solo la operación de esta noche.
+* Mientras falta el importe real, la operación muestra la estimación R × riesgo, no 0 $.
+* 2 pruebas más (56 en total).
+
+Se instaló igual que la 9.4, con `kabor_9.5.5_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.5.4: el importe exacto de la cuenta real
+
+* En la etapa real, cada operación del bot muestra **el importe exacto que dio la cuenta** (el pnl de MyFundedPerps,
+  con deslizamiento y comisiones), no R × riesgo. Se toma de `ejecuciones.csv` en cuanto se cierra la posición real,
+  emparejando cada cierre con su operación (misma dirección, entre la señal y dos velas después).
+* Lo usan la tabla de operaciones (el importe exacto va en negrita), «En dinero», Hoy, Esta semana, el guardián en $,
+  Estadísticas, el Diario y SMT. Mientras la cuenta real no ha cerrado, se ve la estimación R × riesgo.
+* La columna R sigue siendo la del modelo; la R real está en el recuadro de la cuenta («Resultado real»).
+* Importes con céntimos cuando el riesgo es pequeño (menos de 50 $).
+* 4 pruebas más (54 en total).
+
+Se instaló igual que la 9.4, con `kabor_9.5.4_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.5.3: los $ del bot en real
+
+* **Arreglo.** En modo real, el bot pasaba sus R a $ con el «Riesgo por operación» del guardián (el de papel, p. ej.
+  100 $), no con el de la cuenta real (p. ej. 5 $): un stop de −1,03 R salía como −103 $ en vez de unos −5 $. Ahora,
+  en modo real con importe fijo, usa el riesgo de la cuenta real (con su multiplicador) para los resultados, la
+  curva, los avisos y el guardián en $. Las operaciones de la etapa real que ya estaban anotadas se recalculan.
+* **Resultado real** en el recuadro de la cuenta del bot: lo que de verdad ganó o perdió en MyFundedPerps en esta
+  etapa (de `ejecuciones.csv`, con deslizamiento y comisiones), en $ y en R, y la última operación real.
+* La R del modelo y la real pueden diferir un poco: el modelo entra al precio de la vela y la cuenta al precio
+  real, con comisiones.
+* Si tienes el guardián del bot en $ (p. ej. −220 $ al día), ahora son $ reales: revísalo (o pásalo a R).
+* Una prueba más (50 en total).
+
+Se instaló igual que la 9.4, con `kabor_9.5.3_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.5.2: etapas del bot
+
+* **Etapas.** Al pasar un bot a modo **real**, las operaciones de antes (papel o sandbox) se guardan aparte y las
+  estadísticas del bot empiezan de cero: Hoy, Esta semana, el total, la curva, las métricas, el guardián, el diario,
+  Estadísticas y el progreso de la prueba cuentan solo desde que opera en la cuenta real.
+* Lo anterior no se pierde: queda en `bots/<id>/etapas/etapa_N_operaciones.csv` y, en el panel del bot → «Control
+  de este bot» → **Etapas anteriores**, con su resumen (operaciones, R, $, PF, acierto, drawdown) y el botón CSV.
+  También va en el informe ZIP del bot.
+* Botón **«Etapa nueva…»** en «Control de este bot», para empezar una etapa cuando quieras (por ejemplo, tras un
+  cambio grande de estrategia). No cambia la configuración, la posición abierta ni las cuentas.
+* Al arrancar, un bot que ya opera en real sin etapa propia la empieza en el momento en que se le eligió la cuenta
+  real (si fue con la 9.5, en modo sandbox, cuenta desde entonces).
+* `ejecuciones.csv` (las órdenes reales) y los eventos no se tocan.
+* 3 pruebas nuevas en `tests/test_etapas.py` (49 en total).
+
+Se instaló igual que la 9.4, con `kabor_9.5.2_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.5.1: modo «real» en los bots
+
+* **Modo «real»** en la configuración del bot. El grupo «Ejecución en sandbox» pasa a llamarse **«Ejecución en
+  cuentas»**, y su «Modo» tiene tres opciones:
+  * **papel**: solo simula;
+  * **sandbox**: opera en las cuentas sandbox elegidas, y nunca en una real aunque esté marcada;
+  * **real**: opera en la cuenta real elegida (y en las sandbox que marques, si quieres comparar). Sin cuenta por
+    defecto.
+* Al guardar, KaBor avisa si eliges una cuenta real en modo sandbox, si usas el modo real sin cuenta real, o si la
+  cuenta real no admite el bot (otro activo o «Plan manual»).
+* **Etiqueta REAL** en el menú lateral, en vez de SBX, para los bots que operan en una cuenta real.
+* Al arrancar, un bot que ya tenías en modo sandbox con la cuenta real elegida (como quedó con la 9.5) pasa solo a
+  modo real, con su configuración nueva anotada.
+* Una prueba más (46 en total).
+
+Se instaló igual que la 9.4, con `kabor_9.5.1_raspberry.zip`.
+
+## Qué hay de nuevo en la 9.5: cuentas reales con barreras
+
+KaBor puede operar en una **cuenta real de MyFundedPerps** (evaluación o fondeada), además de en las sandbox. Está
+pensado para probar un bot en real con muy poco riesgo, con barreras que no dependen de los ajustes del bot.
+
+**Alta de la cuenta**
+1. En MFP → Ajustes → API Keys, crea una clave **Live**, nivel **Read And Trade**, limitada **solo a esa cuenta**
+   (empieza por `fp_live_`). MFP no deja que esa clave toque tus otras cuentas.
+2. Panel → Cuentas → «Añadir cuenta»: pega la clave, «Buscar las cuentas de esta clave» y elige la cuenta. Aparece
+   el bloque **Cuenta real**: activos permitidos, riesgo máximo, nominal máximo y pérdida total. Escribe
+   `OPERAR EN REAL` para confirmar (también al cambiar la clave o el ID).
+3. En el bot del oro → Ejecución en cuentas: modo **real**, elige la cuenta y pon un riesgo fijo en $ (p. ej. 5 $).
+
+**Barreras** (se comprueban antes de cada orden, con la cuenta recién leída; si una falla, la orden no sale y llega
+un aviso ⛔ por Telegram):
+* **Activos permitidos**: por defecto solo XAU. NAS100 y XYZ100 cuentan como el mismo.
+* **Nunca bots «Plan manual»**: ni los planes ni SMT/Claude llegan a una cuenta real.
+* **Riesgo máximo por operación** (por defecto 10 $) y **nominal máximo** (5.000 $). Si el bot pide más, con el
+  multiplicador incluido, no se recorta: la orden no sale.
+* **Pérdida del día** (por defecto 150 $): el bloqueo automático es obligatorio, y además ninguna orden cuyo stop
+  la superaría.
+* **Pérdida total** desde el saldo inicial de la cuenta (por defecto 200 $): ninguna orden cuyo stop la superaría;
+  al llegar, se cierra lo de los bots (lo tuyo a mano no) y la cuenta queda bloqueada sin fecha. Para seguir, sube
+  el límite y desbloquéala.
+
+**Además**
+* Cada clave va solo a su servidor: `fp_test_` al sandbox y `fp_live_` a producción
+  (`developers.myfundedperpetuals.com`, stream `/v1/stream`). La clave de `config.env` sigue siendo solo de sandbox.
+* La cuenta real lleva la etiqueta **REAL** en Cuentas y en la configuración del bot, con su resultado total.
+* Las aperturas y cierres reales llegan a Telegram marcados **REAL**, con el deslizamiento frente al precio de
+  referencia.
+* Una cuenta real nunca es la cuenta por defecto de los bots sin cuentas elegidas.
+* MFP da 60 lecturas por minuto a las claves reales (30 en sandbox); KaBor sigue en 24.
+* Arreglos: el resumen del bloqueo de cada cuenta ya se traduce; la configuración de un bot ya no muestra el
+  subtítulo de la página anterior.
+* 17 pruebas nuevas en `tests/test_cuenta_real.py` (44 en total), algunas enviando órdenes a un MFP simulado que
+  hace de servidor real.
+
+Se instaló con `kabor_9.5_raspberry.zip`. **Antes de dar de alta la cuenta real**, pasa `./bot.sh pruebas` en la
+Raspberry: tienen que salir todas bien.
 
 ## Qué hay de nuevo en la 9.4.4: planes y cambio de nombre del símbolo
 
@@ -22,7 +283,7 @@ cambios menores (pantallas, arreglos, textos).
   la misma vela del plan.
 * 5 pruebas nuevas en `tests/test_planes.py` (27 en total).
 
-Se instala igual que la 9.4, con `kabor_9.4.4_raspberry.zip`.
+Se instaló igual que la 9.4, con `kabor_9.4.4_raspberry.zip`.
 
 ## Qué hay de nuevo en la 9.4.3: anotaciones de SMT y pruebas automáticas
 

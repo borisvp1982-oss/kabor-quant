@@ -10,13 +10,13 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icono-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<script>(function () { var h = document.documentElement, t = "cristal", c = "", b = "";
-  try { t = localStorage.getItem("kq_tema") || "cristal"; c = localStorage.getItem("kq_tema_css") || ""; b = localStorage.getItem("kq_tema_base") || ""; } catch (e) {}
+<script>(function () { var h = document.documentElement, t = "kabor", c = "", b = "";
+  try { t = localStorage.getItem("kq_tema") || "kabor"; c = localStorage.getItem("kq_tema_css") || ""; b = localStorage.getItem("kq_tema_base") || ""; } catch (e) {}
   if (t.indexOf("propio:") === 0) { h.dataset.temaPropio = t.slice(7); t = b || "clasico";
     if (c) { var st = document.createElement("style"); st.id = "tema-propio"; st.textContent = c; document.head.appendChild(st); } }
   h.dataset.tema = t;
   var m = ""; try { m = localStorage.getItem("kq_menu") || ""; } catch (e) {}
-  h.dataset.menu = m === "arriba" || m === "lateral" ? m : t === "lima" ? "arriba" : "lateral"; })();</script>
+  h.dataset.menu = m === "arriba" || m === "lateral" ? m : t === "lima" || t === "tierra" ? "arriba" : "lateral"; })();</script>
 <style>html.i18n-espera body{visibility:hidden}</style>
 <script src="/i18n.js"></script>
 <style>
@@ -74,6 +74,7 @@ select option,select optgroup{background-color:#fff;color:#16202a}
 .sb-nav a.new{color:var(--sb-gold);opacity:.95}.sb-nav a.new .ic{color:var(--sb-gold)}
 .sb-tag{font-size:.62rem;font-weight:700;letter-spacing:.05em;padding:1px 6px;border-radius:5px;border:1px solid rgba(232,184,74,.55);color:var(--sb-gold)}
 .sb-tag.bad{border-color:rgba(239,106,92,.6);color:#EF6A5C}
+.sb-tag.real,html[data-tema] .sb-tag.real{border-color:#E0503F;background:#E0503F;color:#fff}
 .sb-grp{display:flex;align-items:center;gap:8px;width:100%;margin:6px 0 1px;padding:7px 10px;border:0;border-radius:9px;background:transparent;color:var(--sb-muted);font:inherit;font-size:.74rem;font-weight:650;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;text-align:left}
 .sb-grp:hover{background:var(--sb-hover);color:var(--sb-ink)}
 .sb-grp:focus-visible{outline:2px solid var(--sb-gold);outline-offset:-2px}
@@ -677,6 +678,10 @@ code{font-size:.85em;background:var(--gold-soft);padding:1px 5px;border-radius:4
 .ex-acc{padding:10px 0;border-bottom:1px solid var(--rule)}.ex-acc:last-child{border-bottom:0}
 .ex-acc .ex-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .mode.bad{border-color:var(--loss);color:var(--loss)}
+.mode.real,html[data-tema] .mode.real{border-color:var(--loss);background:var(--loss);color:#fff;font-weight:700}
+.card.ac.real{box-shadow:inset 0 3px 0 var(--loss)}
+.ac-real{grid-column:1/-1;border:1px solid var(--loss);border-radius:10px;padding:12px}
+.ac-real>p{margin:0 0 8px}
 .trend{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
 .trend span{display:inline-flex;gap:5px;align-items:center;padding:2px 8px;border-radius:var(--r-small);border:1px solid var(--rule);font-size:.76rem;font-weight:600;color:var(--muted)}
 .trend span.up{border-color:var(--gain);color:var(--gain)}
@@ -932,7 +937,7 @@ html[data-tema=lima] .sb-tag{border-color:var(--gold);color:var(--gold)}
 html[data-tema=lima] .sb-count{background:rgba(17,19,17,.06);color:var(--sb-ink)}
 @media (prefers-color-scheme:dark){html[data-tema=lima] .sb-count{background:rgba(255,255,255,.08)}}
 html[data-tema=lima] .sb-grp{border-radius:999px}
-html[data-tema=lima] .sb-avatar{background:var(--lima);color:#111311;box-shadow:none}
+html[data-tema=lima] .sb-avatar{background:var(--lima);color:var(--lima-ink,#111311);box-shadow:none}
 html[data-tema=lima] .sb-foot{border-top-color:var(--sb-rule)}
 @media (min-width:1024px){
   html[data-tema=lima] .sidebar{top:12px;bottom:12px;left:12px;border-radius:22px}
@@ -968,6 +973,266 @@ html[data-tema=lima] dialog.dlg{border:1px solid var(--borde)}
 @media (prefers-reduced-motion:reduce){html[data-tema=lima] :is(.botcard,.totals div,.es-kpis div,.fi-tot div,.btn){transition:none}
   html[data-tema=lima] :is(.botcard,.totals div,.es-kpis div,.fi-tot div,.btn):hover{transform:none}}
 
+/* ---------- bots agrupados por activo (9.7) ---------- */
+nav.agrupar{justify-content:flex-end;margin:16px 0 0}
+.assets{display:grid;gap:14px;margin-top:10px}
+@media(min-width:700px){.assets{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}}
+.aswrap{position:relative;z-index:1}
+.aswrap:hover,.aswrap.open{z-index:6}
+.aswrap.flota>.ascard{position:absolute;left:0;right:0;top:0}
+html .aswrap>.ascard.botcard{transition:transform .26s cubic-bezier(.2,.8,.2,1),box-shadow .26s ease,border-color .2s;transform-origin:50% 0}
+.ascard .as-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.ascard .as-sym{font-size:1.25rem;font-weight:700;letter-spacing:-.01em}
+.ascard .as-tags{display:inline-flex;gap:4px;vertical-align:3px;margin-left:6px}
+.ascard .as-chg{font-size:.8rem;font-weight:600}
+.ascard .as-spark svg{display:block;width:100%;height:46px;margin-top:10px}
+.ascard .as-more{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .26s ease,opacity .2s ease}
+.ascard .as-more>div{overflow:hidden;min-height:0}
+.as-bots{list-style:none;margin:12px 0 0;padding:10px 0 0;border-top:1px solid var(--rule);display:grid;gap:7px}
+.as-bots li{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center;font-size:.85rem}
+.as-bots li .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.as-bots li .pos{font-size:.75rem}
+.ascard .as-hint{margin-top:10px;font-size:.75rem;color:var(--muted)}
+@media(hover:hover){html .aswrap>.ascard.botcard:hover{transform:scale(1.035);box-shadow:0 28px 56px -24px rgba(0,0,0,.4)}
+  .ascard:hover .as-more{grid-template-rows:1fr;opacity:1}}
+html .aswrap.open>.ascard.botcard{transform:scale(1.035);box-shadow:0 28px 56px -24px rgba(0,0,0,.4)}
+.aswrap.open .as-more{grid-template-rows:1fr;opacity:1}
+@media (prefers-reduced-motion:reduce){html .aswrap>.ascard.botcard,.ascard .as-more{transition:none}
+  html .aswrap>.ascard.botcard:hover,html .aswrap.open>.ascard.botcard{transform:none}}
+@media (max-width:699.98px),(hover:none){html .aswrap.open>.ascard.botcard{transform:none}}
+html[data-tema=cristal] .aswrap.flota:is(:hover,.open)>.ascard.botcard{background:linear-gradient(var(--glass-solid),var(--glass-solid)),linear-gradient(var(--glass-solid),var(--glass-solid)),var(--glass-solid)}
+#as-chart{position:relative;margin-top:8px}
+#as-chart svg{display:block;width:100%;height:240px}
+#as-chart .lbl{position:absolute;right:0;font-size:.72rem;color:var(--muted);background:var(--panel);padding:0 4px;transform:translateY(-50%)}
+#as-tabla tbody tr{cursor:pointer}
+#as-tabla td .spk svg{display:block;width:90px;height:26px}
+#as-tabla td.nm .nm-top{display:flex;align-items:center;gap:10px;justify-content:space-between}
+#as-tabla td.nm .btn{padding:2px 9px;font-size:.75rem}
+#as-tabla td.nm{font-family:var(--font)!important}
+#as-tabla td.nm{white-space:normal;min-width:220px;text-align:left}
+#as-tabla :is(th,td){padding-left:6px;padding-right:6px}
+#as-tabla th:first-child{text-align:left}
+@media (max-width:1399.98px){#as-tabla :is(th,td):nth-child(10){display:none}}
+/* ===================== estilo «Tierra» (9.6.2) =====================
+   Cálido y editorial: fondo crema con un degradado suave de melocotón, tarjetas crema muy redondeadas, carbón para
+   lo activo y tres colores de tierra (terracota, mostaza y verde bosque) para destacar. Letra Outfit. Versión
+   oscura en carbón con los mismos colores. */
+@font-face{font-family:"KQ Outfit";src:url(/fonts/outfit-300.woff2) format("woff2");font-weight:300;font-display:swap}
+@font-face{font-family:"KQ Outfit";src:url(/fonts/outfit-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"KQ Outfit";src:url(/fonts/outfit-500.woff2) format("woff2");font-weight:500 550;font-display:swap}
+@font-face{font-family:"KQ Outfit";src:url(/fonts/outfit-600.woff2) format("woff2");font-weight:600 650;font-display:swap}
+@font-face{font-family:"KQ Outfit";src:url(/fonts/outfit-700.woff2) format("woff2");font-weight:700 800;font-display:swap}
+html[data-tema=tierra]{
+  --bg:#ECE8E0;--panel:#F7F5F0;--ink:#232523;--muted:#6E6A62;--rule:rgba(40,42,41,.10);
+  --gold:#8A6A0C;--gold-soft:rgba(232,201,78,.30);--gain:#2F6B52;--loss:#B8432D;--warn:#9A5F00;
+  --blue:#2F5F9E;--purple:#6C4C9A;
+  --r-big:22px;--r-small:12px;
+  --font:"KQ Outfit","Outfit","Segoe UI",Roboto,system-ui,sans-serif;
+  --carbon:#282A29;--carbon-ink:#F4F1EA;--terracota:#C44731;--mostaza:#E8C94E;--bosque:#3F705C;
+  --lima:#282A29;--lima-ink:#F4F1EA;--btn1:#282A29;--btn1-ink:#F4F1EA;--pill-on:#282A29;--pill-on-ink:#F4F1EA;
+  --sombra:0 1px 2px rgba(60,40,20,.04),0 14px 34px -20px rgba(60,40,20,.22);--borde:rgba(40,42,41,.06);
+  --sb-bg:#F7F5F0;--sb-bg2:#F7F5F0;--sb-ink:#232523;--sb-muted:#7A756C;--sb-hover:rgba(40,42,41,.06);
+  --sb-active:#282A29;--sb-gold:#E8C94E;--sb-rule:rgba(40,42,41,.07);
+  --fondo:radial-gradient(900px 600px at 85% -5%,rgba(246,214,180,.75),transparent 65%),
+    radial-gradient(800px 700px at -10% 30%,rgba(226,222,206,.9),transparent 60%),linear-gradient(180deg,#F1EBE2,#ECE6DC);
+}
+@media (prefers-color-scheme:dark){html[data-tema=tierra]{
+  --bg:#2A2C2A;--panel:#232523;--ink:#F1EEE6;--muted:#A6A196;--rule:rgba(255,255,255,.09);
+  --gold:#E8C94E;--gold-soft:rgba(232,201,78,.16);--gain:#6DBA94;--loss:#F07A5E;--warn:#F0B44E;
+  --blue:#7FA8E6;--purple:#BCA0E8;
+  --carbon:#F1EEE6;--carbon-ink:#1B1C1B;--terracota:#C9563D;--bosque:#3F7A62;
+  --lima:#F1EEE6;--lima-ink:#1B1C1B;--btn1:#E8C94E;--btn1-ink:#1B1C1B;--pill-on:#F1EEE6;--pill-on-ink:#1B1C1B;
+  --sombra:0 1px 0 rgba(255,255,255,.03) inset,0 14px 32px -20px rgba(0,0,0,.8);--borde:rgba(255,255,255,.06);
+  --sb-bg:#232523;--sb-bg2:#232523;--sb-ink:#F1EEE6;--sb-muted:#9C978C;--sb-hover:rgba(255,255,255,.05);
+  --sb-active:#F1EEE6;--sb-gold:#C44731;--sb-rule:rgba(255,255,255,.07);
+  --fondo:radial-gradient(900px 600px at 85% -5%,rgba(120,70,40,.28),transparent 65%),linear-gradient(180deg,#1C1D1C,#181918);
+}}
+html[data-tema=tierra] body{background:var(--fondo);background-attachment:fixed}
+
+html[data-tema=tierra] :is(.card,.botcard,.totals div,.meter,.alert,details.group,.savebar,.es-kpis div,.status,.dr-op,.dr-ed,
+  .stopbar,.tv-box,.fi-tot div,.plan .lvls div){border-color:var(--borde);box-shadow:var(--sombra)}
+html[data-tema=tierra] details.stopbar.stopbar{border-left-color:var(--loss)}
+html[data-tema=tierra] div.alert.alert{border-left-color:var(--loss)}
+html[data-tema=tierra] :is(.botcard,.totals div,.es-kpis div,.fi-tot div){transition:transform .18s ease,box-shadow .18s ease}
+html[data-tema=tierra] :is(.botcard,.totals div,.es-kpis div,.fi-tot div):hover{transform:translateY(-3px);
+  box-shadow:0 2px 4px rgba(40,42,41,.05),0 18px 36px -18px rgba(40,42,41,.28)}
+html[data-tema=tierra] .botcard:hover{border-color:var(--borde)}
+/* la primera cifra del resumen, destacada en lima como en el vídeo */
+html[data-tema=tierra] .totals div:first-child{background:var(--lima);border-color:transparent}
+html[data-tema=tierra] .totals div:first-child :is(span,b,.gain,.loss){color:var(--lima-ink)}
+html[data-tema=tierra] :is(.totals b,.es-kpis b,.fi-tot b,.botcard .px){font-weight:700;letter-spacing:-.03em}
+html[data-tema=tierra] .totals b{font-size:1.65rem}
+html[data-tema=tierra] h1{font-size:1.75rem;font-weight:700;letter-spacing:-.035em}
+html[data-tema=tierra] h2{font-weight:650;letter-spacing:-.015em}
+/* cinta de precios como barra blanca flotante */
+html[data-tema=tierra] main>.tk{max-width:1240px}
+html[data-tema=tierra] .tk{background:var(--panel);border:1px solid var(--borde);border-radius:14px;box-shadow:var(--sombra);margin:0 auto 14px}
+/* menú lateral: tarjeta blanca flotante, sección activa en pastilla negra */
+html[data-tema=tierra] .sidebar{background:var(--sb-bg);border:1px solid var(--borde);box-shadow:0 1px 2px rgba(40,42,41,.04),0 16px 40px -20px rgba(40,42,41,.25)}
+html[data-tema=tierra] .sb-brand span{color:var(--sb-muted)}
+html[data-tema=tierra] .sb-nav{scrollbar-color:rgba(40,42,41,.15) transparent}
+html[data-tema=tierra] .sb-nav a{border-radius:999px;opacity:1}
+html[data-tema=tierra] .sb-nav a[aria-current=page]{background:var(--sb-active);color:var(--pill-on-ink)}
+html[data-tema=tierra] .sb-nav a[aria-current=page] .ic{color:var(--sb-gold)}
+html[data-tema=tierra] .sb-nav a[aria-current=page]::before{display:none}
+html[data-tema=tierra] .sb-nav a.new,html[data-tema=tierra] .sb-nav a.new .ic{color:var(--gold)}
+html[data-tema=tierra] .sb-tag{border-color:var(--gold);color:var(--gold)}
+html[data-tema=tierra] .sb-count{background:rgba(40,42,41,.06);color:var(--sb-ink)}
+@media (prefers-color-scheme:dark){html[data-tema=tierra] .sb-count{background:rgba(255,255,255,.08)}}
+html[data-tema=tierra] .sb-grp{border-radius:999px}
+html[data-tema=tierra] .sb-avatar{background:var(--lima);color:#111311;box-shadow:none}
+html[data-tema=tierra] .sb-foot{border-top-color:var(--sb-rule)}
+@media (min-width:1024px){
+  html[data-tema=tierra] .sidebar{top:12px;bottom:12px;left:12px;border-radius:22px}
+  html[data-tema=tierra] body:not(.sb-oculto) main{margin-left:calc(var(--sb-w) + 24px)}
+  html[data-tema=tierra] body.sb-oculto .sidebar{transform:translateX(calc(-100% - 24px))}
+  html[data-tema=tierra] main{padding-top:18px}
+  html[data-tema=tierra] body.sb-oculto .appbar{margin:10px 10px 0;border-radius:16px;border:1px solid var(--borde);box-shadow:var(--sombra)}
+}
+@media (max-width:1023.98px){
+  html[data-tema=tierra] .sidebar{top:8px;bottom:8px;left:8px;border-radius:22px;width:min(82vw,300px)}
+  html[data-tema=tierra] .sidebar:not(.open){transform:translateX(calc(-100% - 16px))}
+  html[data-tema=tierra] .tk{margin:0 auto 12px}
+}
+html[data-tema=tierra] .appbar{background:var(--sb-bg);border-bottom:1px solid var(--sb-rule)}
+html[data-tema=tierra] .appbar .brand span{color:var(--sb-muted)}
+/* botones: el principal lima, los demás blancos; pastillas activas negras */
+html[data-tema=tierra] .btn{border-radius:999px;background:var(--boton,var(--panel));border-color:var(--rule);box-shadow:0 1px 2px rgba(40,42,41,.05);
+  transition:transform .12s ease,box-shadow .12s ease}
+html[data-tema=tierra] .btn:hover{transform:translateY(-1px);box-shadow:0 6px 14px -8px rgba(40,42,41,.35)}
+html[data-tema=tierra] .btn.primary{background:var(--btn1);border-color:var(--btn1);color:var(--btn1-ink)}
+html[data-tema=tierra] .btn.danger{color:var(--loss);border-color:color-mix(in srgb,var(--loss) 45%,transparent)}
+/* botón rojo de los diálogos de confirmación: relleno rojo y texto blanco en todos los temas */
+html[data-tema] .dlg-a .btn.danger{background:var(--loss);border-color:var(--loss);color:#fff}
+html[data-tema] .dlg-a .btn.danger:hover{filter:brightness(1.08)}
+@media (prefers-color-scheme:dark){html[data-tema] .dlg-a .btn.danger{color:#260a05}}
+html[data-tema=tierra] .btn:disabled{transform:none;box-shadow:none}
+html[data-tema=tierra] nav.subtabs a{border-color:var(--rule);background:var(--panel)}
+html[data-tema=tierra] nav.subtabs a[aria-current=page]{background:var(--pill-on);border-color:var(--pill-on);color:var(--pill-on-ink)}
+html[data-tema=tierra] .mode{border-radius:999px}
+html[data-tema=tierra] .switch input:checked{background:var(--lima)}
+html[data-tema=tierra] .switch input:checked::after{background:#111311}
+html[data-tema=tierra] dialog.dlg{border:1px solid var(--borde)}
+@media (prefers-reduced-motion:reduce){html[data-tema=tierra] :is(.botcard,.totals div,.es-kpis div,.fi-tot div,.btn){transition:none}
+  html[data-tema=tierra] :is(.botcard,.totals div,.es-kpis div,.fi-tot div,.btn):hover{transform:none}}
+
+/* Tierra: títulos grandes y ligeros, cifras de la cabecera en carbón y terracota, etiquetas en pastilla */
+html[data-tema=tierra] h1{font-size:1.9rem;font-weight:500;letter-spacing:-.02em;line-height:1.1}
+html[data-tema=tierra] h2{font-weight:500;letter-spacing:-.005em}
+html[data-tema=tierra] :is(.totals b,.es-kpis b,.fi-tot b,.botcard .px,.meter .val){font-weight:500;letter-spacing:-.02em}
+html[data-tema=tierra] .totals div:first-child{background:var(--carbon);border-color:transparent}
+html[data-tema=tierra] .totals div:first-child :is(span,b){color:var(--carbon-ink)}
+html[data-tema=tierra] .totals div:first-child :is(.gain,.loss){color:var(--carbon-ink)}
+html[data-tema=tierra] .totals div:nth-child(2){background:var(--terracota);border-color:transparent}
+html[data-tema=tierra] .totals div:nth-child(2) :is(span,b,.gain,.loss){color:#FFF6F0}
+html[data-tema=tierra] .totals div:nth-child(3){background:var(--mostaza);border-color:transparent}
+html[data-tema=tierra] .totals div:nth-child(3) :is(span,b,.gain,.loss){color:#2A2410}
+html[data-tema=tierra] .totals div:nth-child(4){background:var(--bosque);border-color:transparent}
+html[data-tema=tierra] .totals div:nth-child(4) :is(span,b,.gain,.loss){color:#F2F7F3}
+html[data-tema=tierra] .totals div{padding:16px 18px}
+html[data-tema=tierra] .totals span{font-size:.8rem;opacity:.85}
+html[data-tema=tierra] .mode:not(.real){border-radius:999px;border:0;background:var(--gold-soft);color:var(--ink)}
+html[data-tema=tierra] .mode.real{border-radius:999px}
+html[data-tema=tierra] .sb-avatar{background:var(--terracota);color:#fff}
+html[data-tema=tierra] .switch input:checked{background:var(--bosque)}
+html[data-tema=tierra] .switch input:checked::after{background:#fff}
+html[data-tema=tierra] th{font-weight:500}
+html[data-tema=tierra] .sb-nav a.new,html[data-tema=tierra] .sb-nav a.new .ic{color:var(--terracota)}
+html[data-tema=tierra] .sb-tag{border-color:var(--terracota);color:var(--terracota)}
+@media (prefers-color-scheme:dark){html[data-tema=tierra] .totals div:first-child{background:#343633}
+  html[data-tema=tierra] .totals div:first-child :is(span,b,.gain,.loss){color:#F1EEE6}}
+
+/* ===================== estilo «KaBor» (9.6) =====================
+   El propio de KaBor: azul marino del logo, dorado como único acento, IBM Plex Sans para el texto y IBM Plex Mono para
+   todas las cifras. Plano y preciso, como una terminal de trading: líneas finas en vez de sombras, esquinas pequeñas,
+   títulos de tarjeta en versalitas con el hexágono del logo. Claro («papel») y oscuro (marino profundo). */
+@font-face{font-family:"KQ Plex Sans";src:url(/fonts/plex-sans-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"KQ Plex Sans";src:url(/fonts/plex-sans-500.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"KQ Plex Sans";src:url(/fonts/plex-sans-600.woff2) format("woff2");font-weight:600 650;font-display:swap}
+@font-face{font-family:"KQ Plex Sans";src:url(/fonts/plex-sans-700.woff2) format("woff2");font-weight:700 800;font-display:swap}
+@font-face{font-family:"KQ Plex Mono";src:url(/fonts/plex-mono-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"KQ Plex Mono";src:url(/fonts/plex-mono-500.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"KQ Plex Mono";src:url(/fonts/plex-mono-600.woff2) format("woff2");font-weight:600 800;font-display:swap}
+html[data-tema=kabor]{
+  --fondo:#ECEEF2;--bg:#F5F6F9;--panel:#FFFFFF;--panel2:#F7F8FA;--ink:#0B1430;--muted:#56627E;--rule:#D8DDE7;--rule2:#C3CAD8;
+  --gold:#946B0E;--gold-soft:rgba(232,184,74,.18);--oro:#E8B84A;--gain:#0E7A4C;--loss:#C1372A;--warn:#9A5B00;
+  --blue:#2459C8;--purple:#6A44BC;
+  --r-big:8px;--r-small:5px;
+  --font:"KQ Plex Sans","IBM Plex Sans","Segoe UI",Roboto,system-ui,sans-serif;
+  --mono:"KQ Plex Mono","IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --btn1:#0B1430;--btn1-ink:#F3C969;--pill-on:#0B1430;--pill-on-ink:#FFFFFF;
+  --sb-bg:#0A1430;--sb-bg2:#081026;--sb-ink:#E4EAF6;--sb-muted:#8A98B8;--sb-hover:rgba(255,255,255,.05);
+  --sb-active:rgba(232,184,74,.12);--sb-gold:#E8B84A;--sb-rule:rgba(255,255,255,.07);
+  --rejilla:rgba(11,20,48,.035);
+}
+@media (prefers-color-scheme:dark){html[data-tema=kabor]{
+  --fondo:#060B19;--bg:#0A1226;--panel:#0C152C;--panel2:#0F1A35;--ink:#E6ECF8;--muted:#8A98B8;--rule:#1A2645;--rule2:#24345A;
+  --gold:#E8B84A;--gold-soft:rgba(232,184,74,.12);--oro:#E8B84A;--gain:#3CCB8B;--loss:#FF6B5B;--warn:#F2B24C;
+  --blue:#6EA8FF;--purple:#B59BFF;
+  --btn1:#E8B84A;--btn1-ink:#0A1226;--pill-on:#E8B84A;--pill-on-ink:#0A1226;
+  --sb-bg:#070E21;--sb-bg2:#060B19;--sb-rule:rgba(255,255,255,.06);
+  --rejilla:rgba(140,170,230,.035);
+}}
+html[data-tema=kabor] body{background-color:var(--fondo);
+  background-image:linear-gradient(var(--rejilla) 1px,transparent 1px),linear-gradient(90deg,var(--rejilla) 1px,transparent 1px);
+  background-size:32px 32px;background-attachment:fixed;letter-spacing:.003em}
+/* cifras: todas en Plex Mono tabular */
+html[data-tema=kabor] :is(.totals b,.botcard .px,.botcard .nums b,.meter .val,.es-kpis b,.fi-tot b,td,.tk,.mono,code,
+  .bt-sum b,b.gain,b.loss){font-family:var(--mono);font-feature-settings:"tnum" 1,"zero" 0}
+html[data-tema=kabor] :is(.totals b,.meter .val,.es-kpis b,.fi-tot b){font-weight:500;letter-spacing:-.02em}
+html[data-tema=kabor] .meter .val{font-size:2.1rem}
+/* títulos */
+html[data-tema=kabor] h1{font-size:1.3rem;font-weight:600;letter-spacing:-.01em}
+html[data-tema=kabor] :is(.card,.meter,.ac,details.group)>h2,html[data-tema=kabor] .card-head>h2,html[data-tema=kabor] .card>.row>h2{
+  font-size:.74rem;font-weight:600;letter-spacing:.11em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px}
+html[data-tema=kabor] :is(.card,.meter,.ac,details.group)>h2::before,html[data-tema=kabor] .card-head>h2::before,
+html[data-tema=kabor] .card>.row>h2::before{content:"";width:9px;height:10px;flex:none;background:var(--oro);
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+html[data-tema=kabor] .meter .head>:first-child{font-size:.74rem;font-weight:600;letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}
+/* superficies planas con línea fina */
+html[data-tema=kabor] :is(.card,.botcard,.totals div,.meter,details.group,.es-kpis div,.status,.dr-op,.dr-ed,.stopbar,.tv-box,
+  .fi-tot div,.plan .lvls div,dialog.dlg){border:1px solid var(--rule);box-shadow:none;border-radius:var(--r-big)}
+html[data-tema=kabor] :is(.botcard,.totals div){transition:border-color .15s,background .15s}
+html[data-tema=kabor] .botcard:hover{border-color:var(--rule2);background:var(--panel2)}
+html[data-tema=kabor] .totals span,html[data-tema=kabor] .botcard .nums span,html[data-tema=kabor] .es-kpis span{
+  font-size:.68rem;letter-spacing:.09em;text-transform:uppercase;font-weight:600}
+html[data-tema=kabor] .alert{border:1px solid var(--rule);border-left:3px solid var(--loss)}
+html[data-tema=kabor] .alert.info{border-left-color:var(--oro)}
+/* tablas: cabecera en versalitas, filas finas */
+html[data-tema=kabor] th{font-size:.66rem;letter-spacing:.09em;text-transform:uppercase;font-weight:600}
+html[data-tema=kabor] tbody tr:hover td{background:var(--gold-soft)}
+/* cinta de precios: franja de terminal */
+html[data-tema=kabor] .tk{background:var(--panel);border-bottom:1px solid var(--rule);font-size:.8rem}
+/* botones: rectos; el principal marino con texto dorado (oro con texto marino en oscuro) */
+html[data-tema=kabor] .btn{border-radius:var(--r-small);background:var(--panel);border-color:var(--rule2);font-weight:600;letter-spacing:.01em}
+html[data-tema=kabor] .btn:hover{border-color:var(--ink)}
+html[data-tema=kabor] .btn.primary{background:var(--btn1);border-color:var(--btn1);color:var(--btn1-ink)}
+html[data-tema=kabor] .btn.primary:hover{filter:brightness(1.12)}
+html[data-tema=kabor] .btn.danger{color:var(--loss);border-color:color-mix(in srgb,var(--loss) 50%,transparent)}
+html[data-tema=kabor] :is(input,select,textarea):focus-visible,html[data-tema=kabor] .btn:focus-visible{outline:2px solid var(--oro);outline-offset:1px}
+/* pastillas y etiquetas de estado: rectas, en versalitas */
+html[data-tema=kabor] nav.subtabs a{border-radius:var(--r-small);text-transform:uppercase;font-size:.72rem;letter-spacing:.08em;padding:6px 12px}
+html[data-tema=kabor] nav.subtabs a[aria-current=page]{background:var(--pill-on);border-color:var(--pill-on);color:var(--pill-on-ink)}
+html[data-tema=kabor] .mode{border-radius:3px;font-size:.64rem;letter-spacing:.1em}
+html[data-tema=kabor] .switch input:checked{background:var(--btn1)}
+/* menú lateral: marino del logo, activo con el hexágono dorado */
+html[data-tema=kabor] .sidebar{border-right:1px solid var(--sb-rule)}
+html[data-tema=kabor] .sb-brand b{font-weight:600;letter-spacing:.01em}
+html[data-tema=kabor] .sb-brand span{font-weight:400;color:var(--sb-gold)}
+html[data-tema=kabor] .sb-label{font-size:.64rem;letter-spacing:.14em}
+html[data-tema=kabor] .sb-nav a{border-radius:5px;font-weight:500}
+html[data-tema=kabor] .sb-nav a[aria-current=page]{background:var(--sb-active);color:#fff}
+html[data-menu=arriba][data-tema=kabor] .sb-sec.actual>.sb-label{color:#fff}
+html[data-tema=kabor] .sb-nav a[aria-current=page]::before{left:-10px;top:50%;bottom:auto;width:8px;height:9px;margin-top:-4.5px;border-radius:0;
+  background:var(--sb-gold);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+html[data-tema=kabor] .sb-nav a i{border-radius:0;width:7px;height:8px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+html[data-tema=kabor] .sb-tag{border-radius:3px;font-family:var(--mono);letter-spacing:.06em}
+html[data-tema=kabor] .sb-count{font-family:var(--mono)}
+html[data-tema=kabor] .sb-avatar{background:var(--sb-gold);color:#0A1430;box-shadow:none}
+html[data-tema=kabor] .appbar{background:var(--sb-bg);border-bottom:1px solid var(--sb-rule)}
+html[data-tema=kabor] dialog.dlg{background:var(--panel)}
+html[data-tema=kabor] details.group summary{font-weight:600}
+
 /* ===================== menú arriba (8.8) =====================
    Con html[data-menu=arriba], en el escritorio el menú lateral se convierte en una barra superior: las secciones
    principales son pastillas y «Bots» y «Herramientas» se abren como desplegables. En el móvil no cambia nada. */
@@ -1002,14 +1267,14 @@ button.sb-label{width:100%;border:0;background:none;font-family:inherit;cursor:d
   html[data-menu=arriba] body main{margin-left:0!important;margin-top:64px}
   html[data-menu=arriba] .appbar{display:none!important}
   html[data-menu=arriba] .tk{margin:0 auto 14px!important;border:1px solid var(--rule);border-radius:12px}
-  html[data-menu=arriba][data-tema=lima] .tk{border-color:var(--borde)}
+  html[data-menu=arriba]:is([data-tema=lima],[data-tema=tierra]) .tk{border-color:var(--borde)}
   html[data-menu=arriba] main>.tk{max-width:1240px}
   /* Cristal y Lima: barra flotante con esquinas redondeadas */
-  html[data-menu=arriba]:is([data-tema=cristal],[data-tema=lima]) .sidebar{top:12px;left:12px;right:12px;border-radius:22px;border:1px solid var(--sb-rule)}
-  html[data-menu=arriba][data-tema=lima] .sidebar{border-color:var(--borde)}
-  html[data-menu=arriba][data-tema=lima] body main{margin-top:76px}
+  html[data-menu=arriba]:is([data-tema=cristal],[data-tema=lima],[data-tema=tierra]) .sidebar{top:12px;left:12px;right:12px;border-radius:22px;border:1px solid var(--sb-rule)}
+  html[data-menu=arriba]:is([data-tema=lima],[data-tema=tierra]) .sidebar{border-color:var(--borde)}
+  html[data-menu=arriba]:is([data-tema=lima],[data-tema=tierra]) body main{margin-top:76px}
   html[data-menu=arriba][data-tema=cristal] body main{margin-top:86px}
-  html[data-menu=arriba][data-tema=lima] .sb-pop{border-color:var(--borde);box-shadow:var(--sombra),0 22px 50px -24px rgba(17,19,17,.3)}
+  html[data-menu=arriba]:is([data-tema=lima],[data-tema=tierra]) .sb-pop{border-color:var(--borde);box-shadow:var(--sombra),0 22px 50px -24px rgba(17,19,17,.3)}
 }
 @media (min-width:1024px) and (max-width:1279.98px){
   html[data-menu=arriba] .sb-brand span{display:none}
@@ -1091,9 +1356,23 @@ button.sb-label{width:100%;border:0;background:none;font-family:inherit;cursor:d
   </nav>
 
   <!-- ===================== RESUMEN ===================== -->
+  <div id="view-activo" hidden>
+    <div class="totals" id="as-totals"></div>
+    <section class="card" style="margin-top:14px">
+      <div class="card-head"><h2>Precio</h2><nav class="subtabs" id="as-tfs" style="margin:0" aria-label="Temporalidad"><a href="#" data-tf="1h">1 semana</a><a href="#" data-tf="4h">1 mes</a><a href="#" data-tf="1d">6 meses</a></nav></div>
+      <div id="as-chart"></div>
+      <p class="small muted" id="as-chart-note"></p>
+    </section>
+    <section class="card" style="margin-top:14px">
+      <div class="card-head"><h2>Bots</h2><a class="btn small" href="#nuevo">Nuevo bot</a></div>
+      <div class="tbl"><table id="as-tabla"><thead><tr><th>Bot</th><th>Modo</th><th>Hoy</th><th>Semana</th><th>Total</th><th>Operaciones</th><th>% acierto</th><th>Profit factor</th><th>Posición</th><th>Curva</th></tr></thead><tbody></tbody></table></div>
+      <p class="small muted" style="margin-top:8px">Pulsa un bot para abrir su panel, o «Ajustes» para ir directo a su configuración.</p>
+    </section>
+  </div>
   <div id="view-resumen" hidden>
     <div class="alert" id="ov-alert" hidden></div>
     <div class="totals" id="totals"></div>
+    <nav class="subtabs agrupar" id="agrupar" aria-label="Agrupar bots"><a href="#" data-g="activo">Por activo</a><a href="#" data-g="bot">Por bot</a></nav>
     <div class="botcards" id="botcards"></div>
     <div class="grid">
       <section class="card">
@@ -1138,6 +1417,7 @@ button.sb-label{width:100%;border:0;background:none;font-family:inherit;cursor:d
         <h2 style="margin-top:18px">Progreso de la prueba</h2>
         <div class="progress"><span id="prog-bar" style="width:0"></span></div>
         <p class="small muted" id="prog-text"></p>
+        <p class="small" id="etapa-text" hidden></p>
       </section>
       <section class="card span2">
         <div class="card-head"><h2>Curva de resultados (R acumulado)</h2>
@@ -1201,9 +1481,12 @@ button.sb-label{width:100%;border:0;background:none;font-family:inherit;cursor:d
           <a class="btn" id="b-md" href="#" target="_blank" rel="noopener">Ver informe</a>
           <button class="btn" id="b-rename" type="button">Renombrar</button>
           <button class="btn" id="b-notify" type="button">Avisos: sí</button>
+          <button class="btn" id="b-etapa" type="button">Etapa nueva…</button>
           <button class="btn danger" id="b-archive" type="button">Archivar</button>
         </div>
         <p class="small muted" style="margin-top:10px">Pausar no cierra la operación simulada abierta: sigue hasta su salida. Archivar detiene el bot por completo y lo guarda con todo su historial; se puede reactivar desde el Resumen.</p>
+        <p class="small muted" style="margin-top:4px">Etapa nueva: guarda las operaciones hasta ahora (con su resumen y su CSV) y las estadísticas del bot vuelven a empezar. Se hace sola al pasar a modo real.</p>
+        <div id="etapas" hidden><h3 style="margin-top:14px">Etapas anteriores</h3><ul class="rows" id="etapas-list"></ul></div>
       </section>
     </div>
   </div>
@@ -1498,7 +1781,7 @@ button.sb-label{width:100%;border:0;background:none;font-family:inherit;cursor:d
   <div id="view-cuentas" hidden>
     <section class="card" style="margin-top:14px">
       <div class="card-head"><h2>Envío de órdenes</h2><span class="mode" id="ac-ord-mode">–</span></div>
-      <label class="switch"><input type="checkbox" id="ac-ordenes"> Los bots en modo sandbox envían órdenes a sus cuentas</label>
+      <label class="switch"><input type="checkbox" id="ac-ordenes"> Los bots en modo sandbox o real envían órdenes a sus cuentas</label>
       <p class="small muted" style="margin-top:8px" id="ac-ord-note"></p>
     </section>
     <div class="ac-grid" id="ac-list"></div>
@@ -1509,8 +1792,8 @@ button.sb-label{width:100%;border:0;background:none;font-family:inherit;cursor:d
       <form id="ac-form" autocomplete="off" onsubmit="return false">
         <div class="field"><label for="ac-nombre">Nombre</label><input type="text" id="ac-nombre" maxlength="40" placeholder="Sandbox 100K">
           <div class="help">Con este nombre aparece en los bots, los avisos y Telegram.</div></div>
-        <div class="field"><label for="ac-clave">Clave de API</label><input type="password" id="ac-clave" autocomplete="new-password" placeholder="fp_test_…">
-          <div class="help" id="ac-clave-help">En MyFundedPerps → Ajustes → API Keys, entorno Test (Sandbox), nivel Read And Trade.</div></div>
+        <div class="field"><label for="ac-clave">Clave de API</label><input type="password" id="ac-clave" autocomplete="new-password" placeholder="fp_test_… / fp_live_…">
+          <div class="help" id="ac-clave-help">En MyFundedPerps → Ajustes → API Keys, nivel Read And Trade. Entorno Test (Sandbox) para una cuenta sandbox (fp_test_), o Live para una cuenta real (fp_live_), limitada a esa cuenta.</div></div>
         <div class="field" style="grid-column:1/-1"><label for="ac-mfp">Cuenta de MyFundedPerps</label>
           <div class="row" style="margin-top:0"><select id="ac-mfp"></select>
             <button class="btn small" type="button" id="b-ac-ver">Buscar las cuentas de esta clave</button></div>
@@ -1519,6 +1802,21 @@ button.sb-label{width:100%;border:0;background:none;font-family:inherit;cursor:d
           <div class="help">Multiplica el riesgo por operación del bot en esta cuenta. 0,5 = la mitad.</div></div>
         <div class="field"><label class="switch" style="margin-top:22px"><input type="checkbox" id="ac-activa"> Cuenta activa</label>
           <div class="help">Desactivada, ningún bot abre operaciones en ella. Las abiertas siguen con su stop y su objetivo.</div></div>
+        <div class="ac-real" id="ac-real" hidden>
+          <p class="small"><b class="loss">Cuenta real.</b> Las órdenes van a tu cuenta de evaluación o fondeada en MyFundedPerps. Antes de cada orden, KaBor comprueba estas barreras con la cuenta recién leída; si alguna no se cumple, la orden no sale y te avisa. Los bots «Plan manual» (planes y SMT) nunca operan en ella.</p>
+          <div class="fields">
+            <div class="field"><label for="ac-l-sims">Activos permitidos</label><input type="text" id="ac-l-sims" maxlength="200" placeholder="XAU">
+              <div class="help">Separados por comas. NAS100 y XYZ100 cuentan como el mismo.</div></div>
+            <div class="field"><label for="ac-l-riesgo">Riesgo máximo por operación ($)</label><input type="number" id="ac-l-riesgo" min="0.5" step="1">
+              <div class="help">Si un bot pide más (con el multiplicador incluido), la orden no sale.</div></div>
+            <div class="field"><label for="ac-l-nocional">Nominal máximo por operación ($)</label><input type="number" id="ac-l-nocional" min="10" step="500"></div>
+            <div class="field"><label for="ac-l-total">Pérdida total ($)</label><input type="number" id="ac-l-total" min="1" step="50">
+              <div class="help">Desde el saldo inicial de la cuenta. Ninguna orden cuyo stop la supere; al llegar, cierra lo de los bots y bloquea la cuenta sin fecha.</div></div>
+            <div class="field" style="grid-column:1/-1"><label for="ac-l-conf">Confirmación</label><input type="text" id="ac-l-conf" maxlength="40" autocomplete="off" placeholder="OPERAR EN REAL">
+              <div class="help">Escribe «OPERAR EN REAL» para dar de alta la cuenta o cambiar su clave o su ID.</div></div>
+          </div>
+          <p class="small muted" style="margin:8px 0 0">El bloqueo automático con una pérdida del día en $ es obligatorio en una cuenta real.</p>
+        </div>
         <details class="group" style="grid-column:1/-1" open><summary><span>Bloqueo automático</span></summary>
           <div class="fields">
             <div class="field" style="grid-column:1/-1"><label class="switch"><input type="checkbox" id="ac-auto"> Bloquear la cuenta al llegar a un límite del día</label>
@@ -1530,7 +1828,7 @@ button.sb-label{width:100%;border:0;background:none;font-family:inherit;cursor:d
             <div class="field"><label for="ac-dur">Duración</label><select id="ac-dur"><option value="mañana">Hasta mañana (00:00 Nueva York)</option><option value="horas">Unas horas</option></select></div>
             <div class="field" id="ac-horas-f"><label for="ac-horas">Horas</label><input type="number" id="ac-horas" min="0.25" max="168" step="0.25"></div>
             <div class="field"><label class="switch"><input type="checkbox" id="ac-cerrar"> Cerrar posiciones y cancelar órdenes al bloquear</label>
-              <div class="help">Como hace MyFundedPerps. Cierra todo lo de la cuenta, también lo abierto a mano.</div></div>
+              <div class="help" id="ac-cerrar-help">Como hace MyFundedPerps. Cierra todo lo de la cuenta, también lo abierto a mano.</div></div>
             <div class="field"><label class="switch"><input type="checkbox" id="ac-estricto"> Bloqueo estricto</label>
               <div class="help">No se puede quitar desde el panel antes de que termine.</div></div>
           </div>
@@ -1665,7 +1963,7 @@ button.sb-label{width:100%;border:0;background:none;font-family:inherit;cursor:d
           <a class="btn" id="b-zip-all" href="#">Informe de todos los bots (ZIP)</a>
           <button class="btn danger" id="b-restart" type="button">Reiniciar programa</button>
         </div>
-        <p class="small muted" style="margin-top:10px">Todos los bots funcionan en un solo programa: en papel o, si lo activas en su configuración (Ejecución en sandbox), también en la cuenta sandbox. Al reiniciar, todos se detienen unos segundos y cada uno recupera su estado, su operación simulada y su posición real.</p>
+        <p class="small muted" style="margin-top:10px">Todos los bots funcionan en un solo programa: en papel o, si lo activas en su configuración (Ejecución en cuentas), también en sus cuentas sandbox o en una cuenta real. Al reiniciar, todos se detienen unos segundos y cada uno recupera su estado, su operación simulada y su posición real.</p>
       </section>
     </div>
   </div>
@@ -2104,17 +2402,32 @@ function renderExec(x) {
         ["Riesgo", fmt(r.risk_usd, 0) + " $"], ["Abierta", tloc(r.t_open)]);
     } else rows.push(["Posición real", "ninguna"]);
     rows.push(["Operaciones reales", c.operaciones || 0]);
+    const R = c.real;   // 9.5.3: el resultado real de la cuenta (pnl de MFP), en la etapa actual
+    if (R && R.ops) {
+      rows.push(["Resultado real", `<b class="${cls(R.usd)}">${sgn(R.usd)} $</b> · ${sgn(R.r)} R <span class="muted small">· ${R.ops} ${esc(TR(R.ops === 1 ? "operación" : "operaciones"))}</span>`]);
+      if (R.ultima) rows.push(["Última real", `<span class="${cls(R.ultima.usd)}">${sgn(R.ultima.usd)} $ (${sgn(R.ultima.r)} R)</span> <span class="muted small">${esc(R.ultima.cierre_utc)} UTC</span>`]);
+    }
     if (c.bloqueada) rows.push(["Bloqueo", `<span class="loss">${esc(c.bloqueo_texto)}</span>`]);
     else if (c.motivo_inactivo) rows.push(["En papel", esc(c.motivo_inactivo)]);
     if (c.ultima_accion) rows.push(["Última acción", `${esc(c.ultima_accion.msg)} <span class="muted small">${ago(c.ultima_accion.t)}</span>`]);
     if (c.ultimo_error) rows.push(["Último error", `<span class="loss">${esc(c.ultimo_error.msg)}</span> <span class="muted small">${ago(c.ultimo_error.t)}</span>`]);
     const md = c.bloqueada ? '<span class="mode bad">BLOQUEADA</span>' : c.activo ? '<span class="mode live">OPERA</span>' : !c.configurado ? '<span class="mode">RETIRADA</span>' : '<span class="mode">PAPEL</span>';
     return `<div class="ex-acc"><div class="ex-h"><b><a href="#cuentas" style="color:inherit">${esc(c.cuenta_nombre)}</a></b>${md}</div><dl class="kv">${kvHtml(rows)}</dl></div>`;
-  }).join("") : `<p class="small">Ninguna cuenta elegida. <a href="#cuentas">Da de alta una cuenta</a> y elígela en Configuración → Ejecución en sandbox.</p>`;
+  }).join("") : `<p class="small">Ninguna cuenta elegida. <a href="#cuentas">Da de alta una cuenta</a> y elígela en Configuración → Ejecución en cuentas.</p>`;
   $("exec-note").textContent = x.activo ? "Replica en cada cuenta lo que hace el modelo: misma entrada, mismo stop y mismo objetivo, con el tamaño de cada cuenta. Detalle en ejecuciones.csv."
     : (x.motivo_inactivo ? "En papel: " + x.motivo_inactivo + "." : "En papel.");
 }
 
+function renderEtapas(s) {   // 9.5.2: etapa actual y etapas archivadas del bot
+  const E = s.etapa, L = s.etapas || [], MODO = {real: "cuenta real", sandbox: "sandbox", papel: "papel"};
+  $("etapa-text").hidden = !E;
+  if (E) $("etapa-text").innerHTML = `<b>${esc(TR("Etapa"))} ${E.n}</b> · ${esc(TR(MODO[E.modo] || E.modo || ""))} · ${esc(TR("desde"))} ${esc(tloc(E.desde, true))} <span class="muted">· ${esc(TR("las estadísticas cuentan desde aquí"))}</span>`;
+  $("etapas").hidden = !L.length;
+  $("etapas-list").innerHTML = L.slice().reverse().map(e => `<li><div class="what"><b>${esc(TR("Etapa"))} ${e.n}</b> · ${esc(TR(e.modo || ""))}
+    <span class="muted small">${esc(tloc(e.desde, true))} → ${esc(tloc(e.hasta, true))}</span><br>
+    <span class="small">${e.ops} ${esc(TR(e.ops === 1 ? "operación" : "operaciones"))} · <b class="${cls(e.total_r)}">${sgn(e.total_r)} R</b>${e.usd !== null && e.usd !== undefined ? ` (${sgn(e.usd)} $)` : ""} · PF ${e.pf === null ? "–" : fmt(e.pf, 2)} · ${esc(TR("acierto"))} ${fmt(e.winrate, 0)} % · DD ${fmt(e.max_dd, 2)} R</span></div>
+    <a class="btn small" href="${q(B("etapa/" + e.n + ".csv"))}">CSV</a></li>`).join("");
+}
 function renderPanel() {
   const s = S, P = s.params;
   PD = decFor(s.price);
@@ -2157,11 +2470,12 @@ function renderPanel() {
   const pr = s.progress;
   $("prog-bar").style.width = Math.min(100, pr.days / pr.target * 100) + "%";
   $("prog-text").textContent = `Día ${fmt(pr.days, 1)} de ${pr.target} · empezó el ${tloc(pr.started_at, true)}`;
+  renderEtapas(s);
 
   const m = s.metrics, usd = s.risk_usd;
   $("stats").innerHTML = kvHtml([
     ["R total", `<span class="${cls(m.total_r)}">${sgn(m.total_r)}</span>`],
-    usd ? ["En dinero", `<span class="${cls(m.total_r)}">${sgn(m.total_r * usd, 0)} $</span>`] : null,
+    usd ? ["En dinero", `<span class="${cls(s.usd_total ?? m.total_r)}">${sgn(s.usd_total ?? m.total_r * usd, usd < 50 ? 2 : 0)} $</span>`] : null,
     ["Operaciones", m.n], ["% acierto", fmt(m.winrate, 1) + " %"], ["R medio", sgn(m.avg_r, 3)],
     ["Profit factor", m.pf === null ? "–" : fmt(m.pf, 2)], ["Ganancia media", sgn(m.avg_win)], ["Pérdida media", sgn(m.avg_loss)],
     ["Drawdown máx.", fmt(m.max_dd) + " R"], ["Drawdown actual", fmt(m.cur_dd) + " R"],
@@ -2190,7 +2504,7 @@ function renderPanel() {
     ["Huecos de datos", s.counters.gaps], ["Errores", s.counters.errors], ["Reinicios", s.restarts]]);
   $("tr-count").textContent = s.metrics.n > 60 ? `últimas 60 de ${s.metrics.n}` : `${s.metrics.n}`;
   $("trades").innerHTML = s.trades.length ? `<tr><th>#</th><th class="l">Cfg</th><th class="l">Lado</th><th>Apertura</th><th>Entrada</th><th>SL</th><th>Salida</th><th class="l">Motivo</th><th>Min</th><th>R</th>${usd ? "<th>$</th>" : ""}</tr>` +
-    s.trades.map((t, k) => { const sd = t.side === 1 ? "LONG" : "SHORT"; return `<tr class="op-row" tabindex="0" data-bop="${k}" title="Ver el gráfico de la operación"><td>${t.n}</td><td class="l">${t.cfg}${t.symbol !== s.symbol || t.tf !== s.tf ? " · " + t.symbol + " " + t.tf : ""}</td><td class="l"><span class="side ${sd}">${sd}</span></td><td>${tloc(t.t_open, true)}</td><td>${fp(t.entry)}</td><td>${fp(t.sl)}</td><td>${fp(t.exit)}</td><td class="l">${WHY[t.why] || t.why}${t.part_pct ? ` <span class="muted small">(${fmt(t.part_pct, 0)} % antes)</span>` : ""}</td><td>${fmt(t.dur, 0)}</td><td class="${cls(t.r)}"><b>${sgn(t.r)}</b></td>${usd ? `<td class="${cls(t.r)}">${sgn(t.r * usd, 0)}</td>` : ""}</tr>`; }).join("")
+    s.trades.map((t, k) => { const sd = t.side === 1 ? "LONG" : "SHORT"; return `<tr class="op-row" tabindex="0" data-bop="${k}" title="Ver el gráfico de la operación"><td>${t.n}</td><td class="l">${t.cfg}${t.symbol !== s.symbol || t.tf !== s.tf ? " · " + t.symbol + " " + t.tf : ""}</td><td class="l"><span class="side ${sd}">${sd}</span></td><td>${tloc(t.t_open, true)}</td><td>${fp(t.entry)}</td><td>${fp(t.sl)}</td><td>${fp(t.exit)}</td><td class="l">${WHY[t.why] || t.why}${t.part_pct ? ` <span class="muted small">(${fmt(t.part_pct, 0)} % antes)</span>` : ""}</td><td>${fmt(t.dur, 0)}</td><td class="${cls(t.r)}"><b>${sgn(t.r)}</b></td>${usd ? (t.usd_real ? `<td class="${cls(t.usd)}" title="${esc(TR("Importe exacto de la cuenta real"))}"><b>${sgn(t.usd, 2)}</b></td>` : `<td class="${cls(t.r)}">${sgn(t.r * usd, usd < 50 ? 2 : 0)}</td>`) : ""}</tr>`; }).join("")
     : `<tr><td class="muted">Aún no hay operaciones cerradas${s.scope === "cfg" ? " con esta configuración" : ""}.</td></tr>`;
   $("trades").querySelectorAll("[data-bop]").forEach(r => { const open = () => { const t = s.trades[+r.dataset.bop];
     tvOpen(s.trades, +r.dataset.bop, Object.assign({}, s.params, {symbol: t.symbol || s.symbol, timeframe: t.tf || s.tf}), s.why_names); };
@@ -2383,6 +2697,11 @@ function fieldHtml(f) {
 function symbolOptions() {
   const el = $("f-symbol"); if (!el) return;
   const list = CFG.instruments.map(i => i.symbol);
+  /* bot nuevo: si el símbolo por defecto (GOLD) ya no está en tu lista, se usa su equivalente (XAU) o el primero */
+  if (VIEW.kind === "nuevo" && list.length && !list.includes(FORM.symbol)) {
+    const eq = {GOLD: ["XAU", "XAUUSD"], NAS100: ["XYZ100", "US100"]}[FORM.symbol] || [];
+    FORM.symbol = eq.find(x => list.includes(x)) || list[0];
+  }
   if (FORM.symbol && !list.includes(FORM.symbol)) list.unshift(FORM.symbol);
   el.innerHTML = list.map(sy => { const i = CFG.instruments.find(x => x.symbol === sy);
     return `<option value="${esc(sy)}">${esc(sy)}${i && i.market_id ? " · " + esc(i.market_id) : ""}</option>`; }).join("");
@@ -2394,7 +2713,7 @@ function cuentasOptions() {
     const cs = CFG.cuentas || [], sel = FORM[f.key] || [];
     const extra = sel.filter(id => !cs.some(c => c.id === id)).map(id => ({id, nombre: id + " (ya no existe)", activa: false}));
     el.innerHTML = cs.concat(extra).map(c => `<label><input type="checkbox" data-cta="${esc(c.id)}"${sel.includes(c.id) ? " checked" : ""}> ${esc(c.nombre)}
-      ${c.bloqueada ? '<span class="mode bad">BLOQUEADA</span>' : !c.activa ? '<span class="mode">DESACTIVADA</span>' : ""}${c.mult && c.mult !== 1 ? ` <span class="small muted">riesgo ×${fmt(c.mult, 2)}</span>` : ""}</label>`).join("")
+      ${c.live ? `<span class="mode real">${esc(TR("REAL"))}</span> <span class="small muted">${esc(TR("solo"))} ${esc((c.simbolos || []).join(", "))}</span> ` : ""}${c.bloqueada ? '<span class="mode bad">BLOQUEADA</span>' : !c.activa ? '<span class="mode">DESACTIVADA</span>' : ""}${c.mult && c.mult !== 1 ? ` <span class="small muted">riesgo ×${fmt(c.mult, 2)}</span>` : ""}</label>`).join("")
       || `<span class="small">No hay cuentas. <a href="#cuentas">Añade una en Cuentas</a>.</span>`;
   });
   cuentasHint();
@@ -2412,7 +2731,12 @@ function combinarOptions() {
 function cuentasHint() {
   const h = document.querySelector("[data-ctahint]"); if (!h) return;
   const sel = FORM.ex_cuentas || [], d = CFG.cuenta_defecto;
-  h.textContent = (!sel.length && d ? `Sin elegir: operará en «${ctaName(d)}». ` : "") + (CFG.ordenes === false ? "El envío de órdenes está desactivado en Cuentas: mientras tanto, en papel." : "");
+  const real = sel.map(id => (CFG.cuentas || []).find(c => c.id === id)).filter(c => c && c.live);
+  const pm = [FORM.estrategia].concat(FORM.combinar || []).includes("plan_manual");
+  h.textContent = (!sel.length && d ? `Sin elegir: operará en «${ctaName(d)}». ` : "") + (CFG.ordenes === false ? "El envío de órdenes está desactivado en Cuentas: mientras tanto, en papel." : "")
+    + (real.length ? " " + TR(pm ? "Un bot «Plan manual» nunca envía órdenes a una cuenta real."
+      : FORM.ex_modo !== "real" ? "En modo sandbox las cuentas reales no se usan: pon el modo «real» para operar en ellas."
+      : "En una cuenta real se comprueban sus barreras antes de cada orden (activos, riesgo máximo, pérdida del día y total).") : "");
 }
 function fillForm() {
   if (BUILT_FOR !== formKey()) buildForm();
@@ -2429,7 +2753,7 @@ function readField(el) {
     const y = window.scrollY; loadParams(Object.assign({}, FORM, {combinar: comb})); window.scrollTo(0, y); return; }
   if (f.type === "cuentas") { FORM[f.key] = [...el.querySelectorAll("input:checked")].map(x => x.dataset.cta); cuentasHint(); }
   else if (f.type === "bool") FORM[f.key] = el.checked;
-  else if (f.type === "select" || f.type === "symbol") FORM[f.key] = el.value;
+  else if (f.type === "select" || f.type === "symbol") { FORM[f.key] = el.value; if (f.key === "ex_modo") cuentasHint(); }
   else { const v = el.value === "" ? NaN : Number(el.value); const bad = isNaN(v) || (f.min !== undefined && v < f.min) || (f.max !== undefined && v > f.max);
     el.classList.toggle("bad", bad); if (!bad) FORM[f.key] = f.type === "int" ? Math.round(v) : v; }
   refreshForm();
@@ -3607,7 +3931,7 @@ function mcDraw() {
 }
 
 /* ---------- optimizador con walk-forward (7.0) ---------- */
-const OP_GRUPOS_NO = ["Mercado", "Ejecución en sandbox", "Guardián (detiene el bot)"], OP_TIPOS_NO = ["symbol", "strategy", "cuentas", "combinar", "text"];
+const OP_GRUPOS_NO = ["Mercado", "Ejecución en cuentas", "Guardián (detiene el bot)"], OP_TIPOS_NO = ["symbol", "strategy", "cuentas", "combinar", "text"];
 const OP_METRICAS = {r_dd: "R / drawdown", total: "R total", pf: "Profit factor", sqn: "SQN"};
 const OP_MAX = 225, OP_MAXV = 15;
 let OP_UI = null, OP_JOB = null, OP_T = null, OP_SEL = null, OP_VER = "v", OP_GEOM = null;
@@ -4349,7 +4673,7 @@ const ico = id => `<svg class="ic" aria-hidden="true"><use href="#${id}"/></svg>
 /* ---------- estilo del panel: color de la barra del navegador ---------- */
 function temaColor() {
   const t = document.documentElement.dataset.tema, osc = matchMedia("(prefers-color-scheme: dark)").matches;
-  const c = {cristal: ["#1E6A7E", "#06212A"], lima: ["#F2F2EF", "#0D0E0C"]}[t];
+  const c = {cristal: ["#1E6A7E", "#06212A"], lima: ["#F2F2EF", "#0D0E0C"], kabor: ["#0A1430", "#060B19"], tierra: ["#F1EBE2", "#1B1C1B"]}[t];
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute("content",
     c ? c[osc ? 1 : 0] : (/dark/.test(m.getAttribute("media") || "") ? "#0C121A" : "#0E1A3A")));
 }
@@ -4362,7 +4686,9 @@ const TEMA_VARS = {fondo: "--fondo", paneles: "--panel", campos: "--bg", texto: 
   destacado: "--lima", destacado_texto: "--lima-ink", sombra: "--sombra", borde: "--borde", menu_fondo: "--sb-bg", menu_fondo_2: "--sb-bg2",
   menu_texto: "--sb-ink", menu_texto_suave: "--sb-muted", menu_activo: "--sb-active", menu_acento: "--sb-gold", menu_hover: "--sb-hover", menu_lineas: "--sb-rule"};
 const TEMAS_BASE = [
+  {id: "kabor", nombre: "KaBor", desc: "El propio: marino y dorado, cifras en mono", pv: [["#ECEEF2", "#0A1430", "#FFFFFF", "#E8B84A"], ["#060B19", "#070E21", "#0C152C", "#E8B84A"]]},
   {id: "cristal", nombre: "Cristal", desc: "Degradado y paneles translúcidos", pv: [["linear-gradient(155deg,#1E6A7E,#9FD3DA 60%,#246F82)", "rgba(10,70,88,.6)", "rgba(255,255,255,.6)", "#0B7F96"], ["linear-gradient(155deg,#03121A,#0E4552 66%,#05202A)", "rgba(6,30,38,.7)", "rgba(12,40,50,.6)", "#52D3EA"]]},
+  {id: "tierra", nombre: "Tierra", desc: "Crema cálido con terracota, mostaza y verde", pv: [["linear-gradient(160deg,#F6DCC0,#EEE8DE 55%,#E8E3D6)", "#F7F5F0", "#282A29", "#C44731"], ["#1B1C1B", "#232523", "#343633", "#E8C94E"]]},
   {id: "lima", nombre: "Lima", desc: "Blanco minimalista con acento lima", pv: [["#F2F2EF", "#FFFFFF", "#FFFFFF", "#D4F25A"], ["#0D0E0C", "#151713", "#181A16", "#D4F25A"]]},
   {id: "clasico", nombre: "Clásico", desc: "El de siempre, sobrio", pv: [["#E6E9EC", "#0E1A3A", "#F6F7F8", "#9A7420"], ["#10151B", "#0C121A", "#18202A", "#D4AC45"]]}];
 let TEMAS = [];
@@ -4377,7 +4703,7 @@ function temaCss(t) {
   if (t.oscuro) css += `@media (prefers-color-scheme:dark){${sel}{${bloque(t.oscuro)}}${fondo(t.oscuro)}}`;
   return css;
 }
-function temaActual() { try { return localStorage.getItem("kq_tema") || "cristal"; } catch (e) { return "cristal"; } }
+function temaActual() { try { return localStorage.getItem("kq_tema") || "kabor"; } catch (e) { return "kabor"; } }
 function aplicarTema(id) {
   const h = document.documentElement; let base = id, css = "";
   const old = document.getElementById("tema-propio"); if (old) old.remove(); delete h.dataset.temaPropio;
@@ -4473,7 +4799,7 @@ const NAV_GRUPOS = [["algo", "Algorítmicos", b => b.strategy_id !== "plan_manua
 let NAV_ABIERTO = (() => { try { return JSON.parse(localStorage.getItem("kq_nav_grupos")) || {}; } catch (e) { return {}; } })();
 function navGrupos(bots, at) {
   const cur = VIEW.kind === "bot" ? String(VIEW.id) : null;
-  const fila = b => `<a href="#bot/${esc(b.id)}" data-s="${esc(b.status)}"${at("b" + b.id)} title="${esc(b.name)} · ${esc(TR(b.status_text || ""))}">${ico("i-bot")}<span class="nm">${esc(b.name)}</span>${b.exec && b.exec.activo ? '<span class="sb-tag">SBX</span>' : ""}<i></i></a>`;
+  const fila = b => `<a href="#bot/${esc(b.id)}" data-s="${esc(b.status)}"${at("b" + b.id)} title="${esc(b.name)} · ${esc(TR(b.status_text || ""))}">${ico("i-bot")}<span class="nm">${esc(b.name)}</span>${b.exec && b.exec.activo ? (b.exec.en_real ? `<span class="sb-tag real" title="${esc(TR("Opera en una cuenta real"))}">${esc(TR("REAL"))}</span>` : '<span class="sb-tag">SBX</span>') : ""}<i></i></a>`;
   return NAV_GRUPOS.map(([k, nombre, f]) => {
     const g = bots.filter(f);
     if (!g.length) return "";
@@ -4579,13 +4905,13 @@ document.addEventListener("keydown", e => {
 });
 function aplicarMenu() {
   const h = document.documentElement; let m = ""; try { m = localStorage.getItem("kq_menu") || ""; } catch (e) {}
-  const v = m === "arriba" || m === "lateral" ? m : h.dataset.tema === "lima" ? "arriba" : "lateral";
+  const v = m === "arriba" || m === "lateral" ? m : ["lima", "tierra"].includes(h.dataset.tema) ? "arriba" : "lateral";
   if (h.dataset.menu !== v) { h.dataset.menu = v; MENU_DD = null; marcarDD(); setTimeout(() => (window.__rzForzar = true, window.dispatchEvent(new Event("resize"))), 60); }
   const sel = document.getElementById("set-menu"); if (sel) sel.value = m || "auto";
 }
 function renderNav() {
   const bots = OV ? OV.bots.filter(b => !b.archived) : [];
-  const cur = VIEW.kind === "bot" ? "b" + VIEW.id : VIEW.kind;
+  const cur = VIEW.kind === "bot" ? "b" + VIEW.id : VIEW.kind === "activo" ? "resumen" : VIEW.kind;
   const at = k => cur === k ? ' aria-current="page"' : "";
   const rg = OV && OV.riesgo, rgStop = rg && rg.config && rg.config.activo && rg.guard;
   const nt = OV && OV.noticias, ntTag = !nt || !nt.config.activo ? "" : nt.ahora ? '<span class="sb-tag bad">NEWS</span>' : nt.caducado ? '<span class="sb-tag bad">!</span>' : "";
@@ -4605,7 +4931,7 @@ function renderNav() {
       , ["cuentas", "estrategias", "riesgo", "noticias", "instrumentos", "avisos", "ajustes"].includes(VIEW.kind),
       item("cuentas", acTag) + item("estrategias") + item("riesgo", rgStop ? '<span class="sb-tag bad">STOP</span>' : "") + item("noticias", ntTag) + item("instrumentos") + item("avisos") +
       `<div class="sb-label"><span>Sistema</span></div>` + item("ajustes") + item("ayuda"));
-  const w = VIEW.kind === "bot" ? (bots.find(b => String(b.id) === String(VIEW.id)) || {}).name : VIEW.kind === "nuevo" ? "Bot nuevo" : TOOLS[VIEW.kind] ? TOOLS[VIEW.kind][0] : "Resumen";
+  const w = VIEW.kind === "bot" ? (bots.find(b => String(b.id) === String(VIEW.id)) || {}).name : VIEW.kind === "activo" ? VIEW.id : VIEW.kind === "nuevo" ? "Bot nuevo" : TOOLS[VIEW.kind] ? TOOLS[VIEW.kind][0] : "Resumen";
   $("where").textContent = w || "";
   renderStopbar();
 }
@@ -4634,7 +4960,7 @@ function renderResumen() {
   const o = OV, t = o.totals, act = o.bots.filter(b => !b.archived);
   const ex = o.exec || {}, nx = (ex.bots || []).length;
   const enResumen = VIEW.kind === "resumen";
-  if (enResumen) { $("title").textContent = "Resumen"; $("subtitle").textContent = `${act.length} bot${act.length === 1 ? "" : "s"} · ${nx ? nx + " opera" + (nx === 1 ? "" : "n") + " en cuentas sandbox" : "todos en papel, sin órdenes"}`;
+  if (enResumen) { $("title").textContent = "Resumen"; $("subtitle").textContent = `${act.length} bot${act.length === 1 ? "" : "s"} · ${nx ? nx + " opera" + (nx === 1 ? "" : "n") + " en cuentas" : "todos en papel, sin órdenes"}`;
     document.title = "Resumen · KaBor Quant"; }
   const oa = $("ov-alert"), se = o.strategy_errors || [];
   oa.innerHTML = se.length ? `<b>Estrategias con error</b> (no se pueden usar): ${se.map(esc).join(" · ")}. <a href="#estrategias">Ver estrategias</a>` : ""; oa.hidden = !se.length;
@@ -4643,7 +4969,9 @@ function renderResumen() {
   if (enResumen) { $("price").textContent = sgn(t.today_r) + " R"; $("price").className = cls(t.today_r); $("price-sub").textContent = "hoy, todos los bots"; }
   $("totals").innerHTML = [["Hoy", sgn(t.today_r) + " R", t.today_r], ["Esta semana", sgn(t.week_r) + " R", t.week_r], ["Total", sgn(t.total_r) + " R", t.total_r],
     ["Operaciones abiertas", t.open, null]].map(([k, v, c]) => `<div><span>${k}</span><b class="${c === null ? "" : cls(c)}">${v}</b></div>`).join("");
-  $("botcards").innerHTML = act.length ? act.map(b => { PD = decFor(b.price); const p = b.position;
+  agruparNav(); $("agrupar").hidden = !act.length;
+  $("botcards").className = "botcards";
+  if (AGR() === "activo" && act.length) renderAssets(act); else $("botcards").innerHTML = act.length ? act.map(b => { PD = decFor(b.price); const p = b.position;
     return `<a class="botcard" href="#bot/${esc(b.id)}"><div class="row1"><div><b>${esc(b.name)}</b><div class="small muted"><span class="dot-s" data-s="${b.status}"></span> ${esc(b.status_text)}</div></div>
       <div style="text-align:right"><div class="px" data-livepx="${esc(b.id)}">${b.price ? fp(b.price) : "–"}</div><div class="small muted">${esc(b.symbol)} ${esc(b.tf)}</div></div></div>
       <div class="small muted" style="margin-top:4px">${esc(b.strategy || "")} ${b.exec && b.exec.activo ? `<span class="mode live">${esc((b.exec.cuentas || []).join(" + ") || "SANDBOX")}</span>` : ""}</div>
@@ -4677,12 +5005,147 @@ function renderResumen() {
   const ex2 = o.exec || {}, opn = (ex2.bots || []);
   $("acct-note").textContent = !cuo.cuentas.length ? "Sin cuentas: los bots funcionan en papel. Añade una en Cuentas, con su clave." :
     !cuo.ordenes ? "Envío de órdenes desactivado: todos los bots funcionan en papel." :
-    opn.length ? `Operan en cuentas: ${opn.join(", ")}.` : "Envío de órdenes activado, pero ningún bot tiene el modo sandbox.";
+    opn.length ? `Operan en cuentas: ${opn.join(", ")}.` : "Envío de órdenes activado, pero ningún bot tiene el modo sandbox o real.";
   renderRiesgo(o.riesgo);
   renderNoticias(o.noticias);
   $("ov-log").innerHTML = (o.log || []).map(i => `<li class="${i.level}"><time>${tloc(i.t, true)}</time><span>${esc(i.msg)}</span></li>`).join("") || `<li><span class="muted">Sin actividad.</span></li>`;
   $("b-zip-all").href = q("/api/informe.zip");
   $("foot").textContent = `v${o.version} · actualizado ${new Date(o.now).toLocaleTimeString(LOCALE())}`;
+}
+/* ---------- bots agrupados por activo (9.7) ---------- */
+const AS_ALIAS = [["GOLD", "XAU", "XAUUSD"], ["NAS100", "US100", "XYZ100", "NDX", "NASDAQ"]];
+const asKey = sym => { const u = String(sym || "").toUpperCase(), g = AS_ALIAS.find(a => a.includes(u)); return g ? g[0] : u; };
+const AGR = () => { try { return localStorage.getItem("kq_agrupar") || "activo"; } catch (e) { return "activo"; } };
+let AS_OPEN = null, AS_TF = "1h";
+const AS_SPK = {};   // simbolo -> {t, velas}
+function agruparNav() {
+  const g = AGR();
+  $("agrupar").querySelectorAll("a").forEach(a => a.setAttribute("aria-current", a.dataset.g === g ? "page" : "false"));
+}
+$("agrupar").addEventListener("click", e => { const a = e.target.closest("a[data-g]"); if (!a) return; e.preventDefault();
+  try { localStorage.setItem("kq_agrupar", a.dataset.g); } catch (x) {} AS_OPEN = null; if (OV) renderResumen(); });
+function asGrupos(bots) {
+  const m = new Map();
+  for (const b of bots) { const k = asKey(b.symbol); if (!m.has(k)) m.set(k, []); m.get(k).push(b); }
+  return [...m.entries()].map(([k, bs]) => {
+    const cnt = {}; bs.forEach(b => cnt[b.symbol] = (cnt[b.symbol] || 0) + 1);
+    const sym = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0], n = bs.reduce((a, b) => a + b.n, 0);
+    const sum = f => Math.round(bs.reduce((a, b) => a + (b[f] || 0), 0) * 100) / 100;
+    return {key: k, sym, bots: bs, today: sum("today_r"), week: sum("week_r"), total: sum("total_r"), n,
+      win: n ? bs.reduce((a, b) => a + b.winrate * b.n, 0) / n : null, open: bs.filter(b => b.position).length,
+      real: bs.some(b => b.exec && b.exec.en_real), sbx: bs.some(b => b.exec && b.exec.activo && !b.exec.en_real),
+      px: (bs.find(b => b.price) || bs[0]), malos: bs.filter(b => ["detenido", "error", "sin_datos"].includes(b.status)).length};
+  }).sort((a, b) => (b.real - a.real) || (b.bots.length - a.bots.length) || a.sym.localeCompare(b.sym));
+}
+const modoTag = b => b.exec && b.exec.activo ? (b.exec.en_real ? '<span class="mode real">REAL</span>' : '<span class="mode live">SANDBOX</span>') : '<span class="mode">PAPEL</span>';
+function pxSpark(v, h = 30) {
+  if (!v || v.length < 2) return "";
+  const lo = Math.min(...v), hi = Math.max(...v), sp = (hi - lo) || 1, up = v[v.length - 1] >= v[0];
+  const xy = v.map((x, i) => `${(i / (v.length - 1) * 100).toFixed(2)},${(h - 2 - (x - lo) / sp * (h - 4)).toFixed(2)}`).join(" ");
+  const c = up ? "var(--gain)" : "var(--loss)";
+  return `<svg viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,${h} ${xy} 100,${h}" fill="${c}" opacity=".10"/><polyline points="${xy}" fill="none" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+async function asVelas(sym, tf, n) {
+  const k = sym + "|" + tf, c = AS_SPK[k];
+  if (c && Date.now() - c.t < 300000) return c.v;
+  /* 9.7.5: con un tope de 15 s, para que unas velas que no llegan no bloqueen las conexiones del navegador */
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 15000);
+  try { const j = await (await fetch(q(`/api/velas?simbolo=${encodeURIComponent(sym)}&tf=${tf}&n=${n}`), {cache: "no-store", signal: ac.signal})).json();
+    if (!j.ok) { AS_SPK[k] = {t: Date.now() - 240000, v: (c && c.v) || null}; return null; }
+    AS_SPK[k] = {t: Date.now(), v: j.velas}; return j.velas; } catch (e) { AS_SPK[k] = {t: Date.now() - 240000, v: (c && c.v) || null}; return null; }
+  finally { clearTimeout(to); }
+}
+/* 9.7.2: la mini gráfica sale de la caché al pintar la tarjeta (sin parpadeo); solo se pide de nuevo cada 5 min */
+function asSparkDatos(g) {
+  const c = AS_SPK[g.sym + "|30m"]; if (!c || !c.v || !c.v.length) return null;
+  const v = c.v.slice(-48).map(x => x[4]), last = g.px.price || v[v.length - 1], pct = (last / v[0] - 1) * 100;
+  return {svg: pxSpark(v, 30), pct, txt: `${pct >= 0 ? "▲" : "▼"} ${fmt(Math.abs(pct), 2)} % · 24 h`};
+}
+function asSparkFill(g) {
+  const c = AS_SPK[g.sym + "|30m"]; if (c && Date.now() - c.t < 300000) return;
+  asVelas(g.sym, "30m", 50).then(vs => {
+    const d = vs && vs.length ? asSparkDatos(g) : null; if (!d) return;
+    const el = document.querySelector(`[data-asspark="${CSS.escape(g.key)}"]`); if (el) el.innerHTML = d.svg;
+    const ch = document.querySelector(`[data-aschg="${CSS.escape(g.key)}"]`);
+    if (ch) { ch.className = "as-chg " + cls(d.pct); ch.textContent = d.txt; }
+  });
+}
+function renderAssets(act) {
+  const gs = asGrupos(act);
+  $("botcards").className = "assets";
+  $("botcards").innerHTML = gs.map(g => { PD = decFor(g.px.price); const sd = asSparkDatos(g);
+    const tags = (g.real ? '<span class="mode real">REAL</span>' : "") + (g.sbx ? '<span class="mode live">SANDBOX</span>' : "");
+    const nb = g.bots.length;
+    return `<div class="aswrap${AS_OPEN === g.key ? " open" : ""}" data-as="${esc(g.key)}"><a class="botcard ascard" href="#activo/${encodeURIComponent(g.key)}">
+      <div class="as-head"><div><span class="as-sym">${esc(g.sym)}</span><span class="as-tags">${tags}</span>
+        <div class="small muted"><span class="dot-s" data-s="${g.malos ? "detenido" : "en_marcha"}"></span> ${nb === 1 ? TR("1 bot") : TR(`${nb} bots`)} · ${g.open === 1 ? TR("1 abierta") : TR(`${g.open} abiertas`)}</div></div>
+        <div style="text-align:right"><div class="px" data-livepx="${esc(g.px.id)}">${g.px.price ? fp(g.px.price) : "–"}</div><div class="as-chg ${sd ? cls(sd.pct) : "muted"}" data-aschg="${esc(g.key)}">${sd ? sd.txt : "&nbsp;"}</div></div></div>
+      <div class="as-spark" data-asspark="${esc(g.key)}">${sd ? sd.svg : '<svg viewBox="0 0 100 30" aria-hidden="true"></svg>'}</div>
+      <div class="nums"><div><span>Hoy</span><b class="${cls(g.today)}">${sgn(g.today)} R</b></div><div><span>Semana</span><b class="${cls(g.week)}">${sgn(g.week)} R</b></div><div><span>Total</span><b class="${cls(g.total)}">${sgn(g.total)} R</b></div></div>
+      <div class="as-more"><div>
+        <ul class="as-bots">${g.bots.map(b => `<li><span class="dot-s" data-s="${b.status}"></span><span class="nm">${esc(b.name)}${String(b.name).includes(b.tf) ? "" : ` <span class="muted small">${esc(b.tf)}</span>`}</span>${modoTag(b)}
+          <span data-livepos="${esc(b.id)}">${b.position ? `<span class="side ${b.position.side}">${b.position.side}</span> <b class="${cls(b.position.unreal_r)}">${sgn(b.position.unreal_r)} R</b>` : `<b class="${cls(b.today_r)}">${sgn(b.today_r)} R</b>`}</span></li>`).join("")}</ul>
+        <div class="nums" style="margin-top:10px"><div><span>Operaciones</span><b>${g.n}</b></div><div><span>% acierto</span><b>${g.win === null ? "–" : fmt(g.win, 0) + " %"}</b></div><div><span>Bots</span><b>${nb}</b></div></div>
+        <div class="as-hint">${TR("Pulsa para ver el desglose de sus bots")}</div></div></div>
+    </a></div>`; }).join("");
+  gs.forEach(asSparkFill);
+  $("botcards").querySelectorAll(".aswrap>a").forEach(a => a.addEventListener("click", e => {
+    if (!matchMedia("(hover: none)").matches) return;
+    const w = a.parentElement; if (w.classList.contains("open")) return;
+    e.preventDefault(); $("botcards").querySelectorAll(".aswrap.open").forEach(x => x.classList.remove("open"));
+    w.classList.add("open"); AS_OPEN = w.dataset.as; }));
+  requestAnimationFrame(asMedir);
+}
+function asMedir() {
+  const ws = [...document.querySelectorAll("#botcards .aswrap")]; if (!ws.length) return;
+  ws.forEach(w => { w.classList.remove("flota"); w.style.height = ""; w.firstElementChild.style.minHeight = ""; });
+  /* una columna o pantalla táctil: la tarjeta se despliega en su sitio y empuja a las de abajo (no flota encima) */
+  if (matchMedia("(max-width: 699.98px), (hover: none)").matches) return;
+  const h = Math.max(...ws.map(w => w.firstElementChild.offsetHeight));
+  ws.forEach(w => { w.style.height = h + "px"; w.firstElementChild.style.minHeight = h + "px"; w.classList.add("flota"); });
+}
+let AS_RZ = null;
+window.addEventListener("resize", () => { clearTimeout(AS_RZ); AS_RZ = setTimeout(() => { if (VIEW.kind === "resumen" && AGR() === "activo") asMedir(); }, 120); });
+document.addEventListener("click", e => { if (AS_OPEN && !e.target.closest(".aswrap")) { document.querySelectorAll(".aswrap.open").forEach(x => x.classList.remove("open")); AS_OPEN = null; } });
+function renderActivo() {
+  if (!OV) return;
+  const bs = OV.bots.filter(b => !b.archived && asKey(b.symbol) === asKey(VIEW.id)), g = bs.length ? asGrupos(bs)[0] : null;
+  const label = g ? g.sym : VIEW.id;
+  $("title").textContent = label; document.title = label + " · KaBor Quant";
+  const nc = bs.filter(b => b.exec && b.exec.activo).length, nr = bs.filter(b => b.exec && b.exec.en_real).length;
+  $("subtitle").textContent = !g ? TR("Ningún bot activo en este activo") :
+    `${bs.length === 1 ? TR("1 bot") : TR(`${bs.length} bots`)} · ${nr ? TR(`${nr} en cuenta real`) : nc ? TR(`${nc} en sandbox`) : TR("todos en papel")}`;
+  const f = OV.feed || {}; $("status").dataset.s = f.connected ? "en_marcha" : "sin_datos"; $("status-text").textContent = f.connected ? "Datos en directo" : "Reconectando datos";
+  if (g) { PD = decFor(g.px.price); $("price").textContent = g.px.price ? fp(g.px.price) : "–"; $("price").className = ""; $("price").dataset.livepx = g.px.id; $("price-sub").textContent = TR("precio en directo"); }
+  if (!g) { $("as-totals").innerHTML = ""; $("as-tabla").tBodies[0].innerHTML = `<tr><td colspan="10" class="muted">${TR("Ningún bot activo en este activo")}</td></tr>`; return; }
+  $("as-totals").innerHTML = [["Hoy", sgn(g.today) + " R", g.today], ["Esta semana", sgn(g.week) + " R", g.week], ["Total", sgn(g.total) + " R", g.total],
+    ["Operaciones abiertas", g.open, null]].map(([k, v, c]) => `<div><span>${k}</span><b class="${c === null ? "" : cls(c)}">${v}</b></div>`).join("");
+  $("as-tabla").tBodies[0].innerHTML = g.bots.map(b => { const p = b.position;
+    return `<tr data-bot="${esc(b.id)}"><td class="nm"><div class="nm-top"><b>${esc(b.name)}</b><a class="btn small" href="#bot/${esc(b.id)}/config">Ajustes</a></div><span class="small muted"><span class="dot-s" data-s="${b.status}"></span> ${esc(b.strategy || "")} · ${esc(b.tf)}</span></td>
+      <td>${modoTag(b)}${b.exec && b.exec.activo && (b.exec.cuentas || []).length ? `<div class="small muted">${esc(b.exec.cuentas.join(" + "))}</div>` : ""}</td>
+      <td class="${cls(b.today_r)}">${sgn(b.today_r)} R</td><td class="${cls(b.week_r)}">${sgn(b.week_r)} R</td><td class="${cls(b.total_r)}"><b>${sgn(b.total_r)} R</b></td>
+      <td>${b.n}</td><td>${b.n ? fmt(b.winrate, 0) + " %" : "–"}</td><td>${b.pf === null ? "–" : fmt(b.pf, 2)}</td>
+      <td data-livepos="${esc(b.id)}">${p ? `<span class="side ${p.side}">${p.side}</span> <b class="${cls(p.unreal_r)}">${sgn(p.unreal_r)} R</b>` : '<span class="muted">–</span>'}</td>
+      <td><span class="spk">${spark(b.equity)}</span></td></tr>`; }).join("");
+  $("as-tfs").querySelectorAll("a").forEach(a => a.setAttribute("aria-current", a.dataset.tf === AS_TF ? "page" : "false"));
+  asChart(g);
+}
+$("as-tabla").addEventListener("click", e => { if (e.target.closest("a")) return; const tr = e.target.closest("tr[data-bot]"); if (tr) location.hash = "#bot/" + tr.dataset.bot; });
+$("as-tfs").addEventListener("click", e => { const a = e.target.closest("a[data-tf]"); if (!a) return; e.preventDefault(); AS_TF = a.dataset.tf; if (OV) renderActivo(); });
+async function asChart(g) {
+  const n = {"1h": 168, "4h": 180, "1d": 180}[AS_TF], vs = await asVelas(g.sym, AS_TF, n), el = $("as-chart");
+  if (VIEW.kind !== "activo") return;
+  if (!vs || vs.length < 2) { el.innerHTML = `<p class="muted small">${TR("No se pudieron cargar las velas")}</p>`; return; }
+  const v = vs.map(c => c[4]), hi = Math.max(...vs.map(c => c[2])), lo = Math.min(...vs.map(c => c[3])), sp = (hi - lo) || 1, H = 100;
+  const y = x => (H - 4 - (x - lo) / sp * (H - 8)), up = v[v.length - 1] >= v[0], c = up ? "var(--gain)" : "var(--loss)";
+  const xy = v.map((x, i) => `${(i / (v.length - 1) * 100).toFixed(3)},${y(x).toFixed(2)}`).join(" ");
+  const grid = [0.25, 0.5, 0.75].map(f => `<line x1="0" x2="100" y1="${(4 + f * (H - 8)).toFixed(2)}" y2="${(4 + f * (H - 8)).toFixed(2)}" stroke="var(--rule)" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join("");
+  PD = decFor(v[v.length - 1]);
+  const lbl = (x, t) => `<span class="lbl" style="top:${(y(x) / H * 240).toFixed(1)}px">${t}</span>`;
+  el.innerHTML = `<svg viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">${grid}<polygon points="0,${H} ${xy} 100,${H}" fill="${c}" opacity=".10"/><polyline points="${xy}" fill="none" stroke="${c}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`
+    + lbl(hi, "máx " + fp(hi)) + lbl(lo, "mín " + fp(lo)) + lbl(v[v.length - 1], `<b class="${up ? "gain" : "loss"}">${fp(v[v.length - 1])}</b>`);
+  const pct = (v[v.length - 1] / v[0] - 1) * 100;
+  $("as-chart-note").innerHTML = `${TR({"1h": "Velas de 1 h, última semana", "4h": "Velas de 4 h, último mes", "1d": "Velas diarias, últimos 6 meses"}[AS_TF])} · <span class="${cls(pct)}">${pct >= 0 ? "+" : ""}${fmt(pct, 2)} %</span>`;
 }
 /* ---------- riesgo global ---------- */
 let RG_DIRTY = false;
@@ -5056,19 +5519,37 @@ function acApi(c) {   // 9.4: stream de la cuenta y lecturas de la clave (MFP li
   if (L && (L.avisos_dia || L.r429_dia || L.frenado_hasta)) out.push(["Avisos de MFP (24 h)", `<span class="loss">${L.avisos_dia} ${esc(TR("avisos"))} · ${L.r429_dia} ${esc(TR("frenadas"))}</span>${L.frenado_hasta ? ` · ${esc(TR("esperando hasta"))} ${esc(tloc(L.frenado_hasta, true))}` : ""}`]);
   return out;
 }
+function acLive(c) {   // 9.5: barreras de una cuenta real
+  const L = c.live_cfg || {};
+  return `${TR("activos")} ${(L.simbolos || []).join(", ")} · ${TR("riesgo máx.")} ${fmt(L.riesgo_max_usd, 2)} $ · ${TR("nominal máx.")} ${fmt(L.nocional_max_usd, 0)} $ · ${TR("pérdida total")} ${fmt(L.perdida_total_usd, 0)} $ · ${TR("sin planes manuales ni SMT")}`;
+}
+function acRealShow() {   // el bloque de la cuenta real se ve con una clave fp_live_ (o al editar una cuenta real)
+  const c = AC_ED ? AC.cuentas.find(x => x.id === AC_ED) : null, k = $("ac-clave").value.trim();
+  const real = k ? k.startsWith("fp_live_") : !!(c && c.live);
+  $("ac-real").hidden = !real;
+  $("ac-cerrar-help").textContent = TR(real ? "En una cuenta real solo cierra lo que abrieron los bots: lo tuyo a mano no se toca."
+    : "Como hace MyFundedPerps. Cierra todo lo de la cuenta, también lo abierto a mano.");
+  if (real && !k && c && c.live) $("ac-l-conf").placeholder = TR("solo si cambias la clave o el ID");
+  else $("ac-l-conf").placeholder = "OPERAR EN REAL";
+  if (real && !(c && c.live) && $("ac-auto").dataset.realDef !== "1") {   // valores de partida de una cuenta real
+    $("ac-auto").checked = true; if (!Number($("ac-perd").value)) $("ac-perd").value = 150;
+    $("ac-dur").value = "mañana"; $("ac-horas-f").hidden = true; $("ac-estricto").checked = true; $("ac-auto").dataset.realDef = "1";
+  }
+}
 function acLimits(b) {
   if (!b.auto) return "Sin bloqueo automático.";
   const L = [b.perdida_usd && `pérdida ${fmt(b.perdida_usd, 0)} $`, b.ganancia_usd && `ganancia ${fmt(b.ganancia_usd, 0)} $`,
     b.dll_pct && `${fmt(b.dll_pct, 0)} % del daily loss`, b.max_ops && `${b.max_ops} operaciones`].filter(Boolean);
   if (!L.length) return "Bloqueo automático activado, pero sin ningún límite.";
-  return `Se bloquea al llegar a: ${L.join(", ")}. ${b.duracion === "mañana" ? "Hasta mañana" : `Durante ${fmt(b.horas, b.horas % 1 ? 2 : 0)} h`}${b.cerrar ? ", cerrando todo" : ""}${b.estricto ? ", estricto" : ""}.`;
+  // cada pieza por separado: así se traduce aunque la frase completa no esté en el diccionario
+  return `${TR("Se bloquea al llegar a:")} ${L.map(x => TR(x)).join(", ")}. ${TR(b.duracion === "mañana" ? "Hasta mañana" : `Durante ${fmt(b.horas, b.horas % 1 ? 2 : 0)} h`)}${TR(b.cerrar === "bots" ? ", cerrando lo de los bots" : b.cerrar && b.cerrar !== "nada" ? ", cerrando todo" : "")}${b.estricto ? TR(", estricto") : ""}.`;
 }
 function renderAc() {
   if (!AC) return;
   const sw = $("ac-ordenes"); sw.checked = !!AC.ordenes;
   $("ac-ord-mode").textContent = AC.ordenes ? "ACTIVADO" : "DESACTIVADO"; $("ac-ord-mode").className = "mode" + (AC.ordenes ? " live" : "");
   const ny = new Date(AC.proxima_medianoche).toLocaleTimeString(LOCALE(), {hour: "2-digit", minute: "2-digit"});
-  $("ac-ord-note").textContent = (AC.ordenes ? "Los bots con «Modo: sandbox» operan en las cuentas que tengan elegidas." : "Todos los bots funcionan en papel. Las posiciones abiertas siguen en la cuenta con su stop y su objetivo.")
+  $("ac-ord-note").textContent = (AC.ordenes ? "Los bots con «Modo: sandbox» o «real» operan en las cuentas que tengan elegidas." : "Todos los bots funcionan en papel. Las posiciones abiertas siguen en la cuenta con su stop y su objetivo.")
     + ` El día de las cuentas empieza a las 00:00 de Nueva York (las ${ny} en tu hora).`;
   $("ac-count").textContent = `${AC.cuentas.length} de ${AC.max}`;
   $("b-ac-new").disabled = AC.cuentas.length >= AC.max;
@@ -5077,9 +5558,10 @@ function renderAc() {
     const label = {ok: "OPERATIVA", blq: "BLOQUEADA", off: "DESACTIVADA", pap: "SIN ENVÍO DE ÓRDENES", err: "SIN CONEXIÓN"}[st];
     const pct = d.dll_usado_pct;
     const bots = c.bots.length ? c.bots.map(x => `<a href="#bot/${esc(x.id)}">${esc(x.nombre)}</a>${x.posicion ? " ●" : ""}${x.archivado ? " (" + TR("archivado") + ")" : ""}`).join(", ") : "ninguno";
-    return `<section class="card ac" data-s="${st}">
+    const real = c.live ? `<p class="small" style="margin-top:4px"><b class="loss">${esc(TR("Cuenta real"))}:</b> ${esc(acLive(c))}</p>` : "";
+    return `<section class="card ac${c.live ? " real" : ""}" data-s="${st}">
       ${c.bloqueo ? `<div class="ac-lock"><span>Bloqueada ${esc(c.bloqueo_texto)}</span><span>${esc(AC_ORIG[c.bloqueo.origen] || "")}${c.bloqueo.estricto ? " · estricto" : ""}</span></div>` : ""}
-      <div class="card-head"><h2>${i + 1}. ${esc(c.nombre)}</h2><span class="mode${st === "ok" ? " live" : st === "blq" ? " bad" : ""}">${label}</span></div>
+      <div class="card-head"><h2>${i + 1}. ${esc(c.nombre)}</h2><span class="row" style="margin:0;gap:6px">${c.live ? `<span class="mode real">${esc(TR("REAL"))}</span>` : ""}<span class="mode${st === "ok" ? " live" : st === "blq" ? " bad" : ""}">${label}</span></span></div>
       <div class="ac-big ${cls(d.pnl_dia)}">${d.pnl_dia === null || d.pnl_dia === undefined ? "–" : sgn(d.pnl_dia) + " $"}</div>
       <div class="small muted"><span>${esc(TR(d.ops === 1 ? "Resultado de hoy · 1 operación de los bots" : `Resultado de hoy · ${d.ops || 0} operaciones de los bots`))}</span>${b.auto && b.max_ops ? ` <span>${esc(TR(`(máximo ${b.max_ops})`))}</span>` : ""}</div>
       ${pct !== null && pct !== undefined ? `<div class="dll" title="Daily loss usado"><i style="width:${Math.min(100, pct)}%;${thr && pct >= thr * .75 ? "background:var(--loss)" : ""}"></i>${thr ? `<b style="left:${thr}%"></b>` : ""}</div>
@@ -5087,14 +5569,15 @@ function renderAc() {
       ${c.bloqueo ? `<p class="small loss" style="margin-top:8px">${esc(c.bloqueo.motivo)}</p>` : c.problema && c.activa && AC.ordenes ? `<p class="small loss" style="margin-top:8px">${esc(c.problema)}</p>` : ""}
       <dl class="kv">${kvHtml([
         ["Cuenta MFP", a.nombre ? `${esc(a.nombre)}${a.numero ? ` <span class="muted small">${esc(a.numero)}</span>` : ""}` : esc(c.account_id || c.cuenta_mfp || "primera activa")],
-        ["Estado", a.estado ? esc((AC_EST[a.estado] || a.estado) + (a.fase ? " · " + (AC_FASE[a.fase] || a.fase) : "")) : "–"],
+        ["Estado", a.estado ? esc(TR(AC_EST[a.estado] || a.estado) + (a.fase ? " · " + TR(AC_FASE[a.fase] || a.fase) : "")) : "–"],
         ["Saldo", a.saldo !== undefined && a.saldo !== null ? fmt(a.saldo, 2) + " $" : "–"],
         ["Equity", a.equity !== undefined && a.equity !== null ? fmt(a.equity, 2) + " $" : "–"],
+        ...(c.live ? [["Resultado total", c.total === null || c.total === undefined ? "–" : `<span class="${cls(c.total)}">${sgn(c.total)} $</span> <span class="muted small">· ${esc(TR("límite"))} −${fmt(c.live_cfg.perdida_total_usd, 0)} $</span>`]] : []),
         ["Margen al drawdown", a.dd_queda !== undefined && a.dd_queda !== null ? fmt(a.dd_queda, 0) + " $" : "–"],
         ["Multiplicador de riesgo", "×" + fmt(c.mult, 2)], ["Clave", `<code>${esc(c.clave)}</code>`],
         ["Leída", c.snap_t ? ago(c.snap_t) : c.snap_err ? `<span class="loss">${esc(c.snap_err)}</span>` : "–"], ...acApi(c)])}</dl>
       <p class="small ac-bots" style="margin-top:10px"><b>Bots:</b> ${bots}</p>
-      <p class="small muted" style="margin-top:4px">${esc(acLimits(b))}</p>
+      <p class="small muted" style="margin-top:4px">${esc(acLimits(b))}</p>${real}
       <div class="ac-actions">
         <button class="btn small" type="button" data-ac-edit="${c.id}">Editar</button>
         ${c.bloqueo ? (c.bloqueo.origen === "web" || c.bloqueo.estricto ? "" : `<button class="btn small" type="button" data-ac-unlock="${c.id}">Desbloquear</button>`)
@@ -5151,11 +5634,15 @@ function acEdit(id) {
   $("ac-auto").checked = b.auto; $("ac-perd").value = b.perdida_usd; $("ac-gan").value = b.ganancia_usd; $("ac-dll").value = b.dll_pct;
   $("ac-ops").value = b.max_ops; $("ac-dur").value = b.duracion; $("ac-horas").value = b.horas; $("ac-cerrar").checked = b.cerrar; $("ac-estricto").checked = b.estricto;
   $("ac-horas-f").hidden = b.duracion !== "horas";
+  const L = c && c.live_cfg ? c.live_cfg : {simbolos: ["XAU"], riesgo_max_usd: 10, nocional_max_usd: 5000, perdida_total_usd: 200};
+  $("ac-l-sims").value = (L.simbolos || []).join(", "); $("ac-l-riesgo").value = L.riesgo_max_usd; $("ac-l-nocional").value = L.nocional_max_usd;
+  $("ac-l-total").value = L.perdida_total_usd; $("ac-l-conf").value = ""; delete $("ac-auto").dataset.realDef; acRealShow();
   $("b-ac-del").hidden = !c; $("ac-errors").hidden = true;
   $("ac-edit").hidden = false; $("ac-edit").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"});
   $("ac-nombre").focus({preventScroll: true});
 }
 $("ac-dur").onchange = () => { $("ac-horas-f").hidden = $("ac-dur").value !== "horas"; };
+$("ac-clave").oninput = () => acRealShow();
 $("b-ac-new").onclick = () => acEdit(null);
 $("b-ac-cancel").onclick = () => { $("ac-edit").hidden = true; };
 $("b-ac-ver").onclick = async () => {
@@ -5173,6 +5660,11 @@ $("b-ac-save").onclick = async () => {
     mult: Number($("ac-mult").value || 1), activa: $("ac-activa").checked,
     bloqueo: {auto: $("ac-auto").checked, perdida_usd: n("ac-perd"), ganancia_usd: n("ac-gan"), dll_pct: n("ac-dll"), max_ops: n("ac-ops"),
       duracion: $("ac-dur").value, horas: Number($("ac-horas").value || 4), cerrar: $("ac-cerrar").checked, estricto: $("ac-estricto").checked}};
+  if (!$("ac-real").hidden) {
+    cuenta.live = {simbolos: $("ac-l-sims").value, riesgo_max_usd: n("ac-l-riesgo"), nocional_max_usd: n("ac-l-nocional"), perdida_total_usd: n("ac-l-total")};
+    cuenta.confirmacion = $("ac-l-conf").value.trim();
+    cuenta.bloqueo.cerrar = $("ac-cerrar").checked ? "bots" : "nada";   // en real, solo lo de los bots: lo tuyo a mano no se toca
+  }
   try { const j = await acPost({op: "guardar", cuenta});
     if (j.ok) { $("ac-edit").hidden = true; $("ac-clave").value = ""; Dlg.success("¡Cuenta guardada!", "Se está leyendo la cuenta. Elígela en la configuración de los bots que quieras que operen en ella."); setTimeout(loadAc, 2500); loadOverview(); }
     else { $("ac-errors").innerHTML = (j.errors || ["No se pudo guardar"]).map(e => `<li>${esc(e)}</li>`).join(""); $("ac-errors").hidden = false; }
@@ -5186,7 +5678,7 @@ $("b-ac-del").onclick = async () => {
 };
 $("ac-ordenes").onchange = async e => {
   const on = e.target.checked;
-  if (!await Dlg.confirm(on ? {icon: "warning", title: "¿Activar el envío de órdenes?", text: "Los bots con «Modo: sandbox» empezarán a operar en sus cuentas en la próxima señal.", confirm: "Activar"}
+  if (!await Dlg.confirm(on ? {icon: "warning", title: "¿Activar el envío de órdenes?", text: "Los bots con «Modo: sandbox» o «real» empezarán a operar en sus cuentas en la próxima señal.", confirm: "Activar"}
       : {icon: "question", title: "¿Desactivar el envío de órdenes?", text: "Todos los bots pasan a papel. Las posiciones abiertas siguen en la cuenta con su stop y su objetivo, pero el programa deja de moverlas.", confirm: "Desactivar"})) { e.target.checked = !on; return; }
   const j = await acPost({op: "ordenes", activo: on});
   toast(j.ok ? (on ? "Envío de órdenes activado" : "Envío de órdenes desactivado") : (j.errors || ["No se pudo"])[0]); loadOverview();
@@ -5197,7 +5689,7 @@ async function loadOverview() {
   try {
     const r = await fetch(q("/api/resumen"), {cache: "no-store"});
     if (r.status === 401) return;
-    OV = await r.json(); renderNav(); if (VIEW.kind === "cartera") ctBuild(); if (VIEW.kind === "vigilante") renderVg(); if ((VIEW.kind === "resumen" || TOOLS[VIEW.kind])) renderResumen();
+    OV = await r.json(); renderNav(); if (VIEW.kind === "cartera") ctBuild(); if (VIEW.kind === "vigilante") renderVg(); if ((VIEW.kind === "resumen" || TOOLS[VIEW.kind])) renderResumen(); if (VIEW.kind === "activo") renderActivo();
   } catch (e) { $("status").dataset.s = "offline"; $("status-text").textContent = "Sin conexión con la Raspberry"; }
 }
 
@@ -5213,7 +5705,7 @@ function headerFromS() {
   $("price").textContent = S.price ? fp(S.price) : "–"; $("price").className = ""; priceSub();
 }
 async function pollLive() {
-  if (document.hidden || (!["bot", "resumen"].includes(VIEW.kind) && !tkOn())) return;
+  if (document.hidden || (!["bot", "resumen", "activo"].includes(VIEW.kind) && !tkOn())) return;
   try {
     const r = await fetch(q("/api/vivo"), {cache: "no-store"}); if (!r.ok) return; const L = await r.json();
     tkRender(L.ticker);
@@ -5228,7 +5720,7 @@ async function pollLive() {
         drawPrice();
       }
     }
-    if (VIEW.kind === "resumen") Object.entries(L.bots).forEach(([id, v]) => {
+    if (VIEW.kind === "resumen" || VIEW.kind === "activo") Object.entries(L.bots).forEach(([id, v]) => {
       const e = document.querySelector(`[data-livepx="${id}"]`); if (e && v.price) { PD = decFor(v.price); e.textContent = fp(v.price); }
       const pe = document.querySelector(`[data-livepos="${id}"] b`); if (pe && v.unreal_r !== null) { pe.textContent = sgn(v.unreal_r) + " R"; pe.className = cls(v.unreal_r); }
     });
@@ -5242,12 +5734,14 @@ function parseHash() {
   if ((m = h.match(/^nuevo(?:\/([a-z0-9_]+))?$/))) return {kind: "nuevo", id: null, sub: "config", strat: m[1] || null};
   if (TOOLS[h]) return {kind: h, id: null, sub: "panel"};
   if ((m = h.match(/^bot\/([^/]+)(\/config)?$/))) return {kind: "bot", id: m[1], sub: m[2] ? "config" : "panel"};
+  if ((m = h.match(/^activo\/(.+)$/))) return {kind: "activo", id: decodeURIComponent(m[1]), sub: "panel"};
   return {kind: "resumen", id: null, sub: "panel"};
 }
 function route() {
   const prev = VIEW; VIEW = parseHash();
   const isBot = VIEW.kind === "bot", isCfg = VIEW.kind === "nuevo" || (isBot && VIEW.sub === "config");
-  $("view-resumen").hidden = VIEW.kind !== "resumen"; $("view-panel").hidden = !(isBot && VIEW.sub === "panel"); $("view-config").hidden = !isCfg;
+  $("view-resumen").hidden = VIEW.kind !== "resumen"; $("view-activo").hidden = VIEW.kind !== "activo";
+  if (VIEW.kind !== "activo") delete $("price").dataset.livepx; $("view-panel").hidden = !(isBot && VIEW.sub === "panel"); $("view-config").hidden = !isCfg;
   for (const k of Object.keys(TOOLS)) $("view-" + k).hidden = VIEW.kind !== k;
   const tool = TOOLS[VIEW.kind];
   $("price").parentElement.hidden = !!tool;
@@ -5259,7 +5753,9 @@ function route() {
   if (isBot && prev.id !== VIEW.id) { S = null; CFG_KEY = null; $("trades").innerHTML = ""; }
   renderNav();
   if (VIEW.kind === "resumen") { if (OV) renderResumen(); loadOverview(); }
+  if (VIEW.kind === "activo") { if (OV) renderActivo(); loadOverview(); }
   if (VIEW.kind === "nuevo") { $("title").textContent = "Bot nuevo"; $("subtitle").textContent = "Elige instrumento y ajustes, pruébalos y lánzalo"; $("status").dataset.s = "arrancando"; $("status-text").textContent = "Sin lanzar"; $("price").textContent = ""; $("price-sub").textContent = ""; }
+  if (isCfg) $("subtitle").textContent = TR("Configuración");   // no se queda el subtítulo de la vista anterior
   if (isBot) { if (S && VIEW.sub === "panel") renderPanel(); load(); }
   if (isCfg) loadConfig(true).then(() => { if (VIEW.strat && CFG.estrategias[VIEW.strat] && FORM.estrategia !== VIEW.strat) loadParams(Object.assign({}, FORM, {estrategia: VIEW.strat}), true); if (BT_LAST) drawEquity("cv-bt", BT_LAST.equity, BT_LAST.from); mcDraw(); opBuild(); opPoll(); });
   if (tool) { $("title").textContent = tool[0]; $("subtitle").textContent = tool[1]; document.title = tool[0] + " · KaBor Quant"; $("foot").textContent = ""; if (OV) renderResumen(); }
@@ -5285,8 +5781,14 @@ function route() {
 window.addEventListener("hashchange", route);
 $("b-rename").onclick = async () => { const n = await Dlg.prompt({icon: "info", title: "Renombrar bot", text: "El nombre con el que aparece en el menú y en los avisos.", input: S ? S.name : "", maxlength: 40}); if (!n) return;
   const j = await post("/api/bots", {op: "rename", id: VIEW.id, name: n}); toast(j.ok ? "Nombre cambiado" : (j.errors || ["No se pudo"])[0]); load(); loadOverview(); };
+$("b-etapa").onclick = async () => {
+  const n = S ? S.metrics.n : 0;
+  if (!await Dlg.confirm({icon: "warning", confirm: "Empezar etapa nueva", title: TR("¿Empezar una etapa nueva?"),
+    text: TR(`Las ${n} operaciones de esta etapa se guardan con su resumen y su CSV (en «Etapas anteriores»), y las estadísticas del bot, el guardián y el diario vuelven a empezar. La configuración, la posición abierta y las cuentas no cambian.`)})) return;
+  const j = await post("/api/bots", {op: "etapa", id: VIEW.id, motivo: "a mano"});
+  toast(j.ok ? (j.archivada ? "Etapa guardada. Estadísticas a cero." : "Etapa nueva (no había operaciones)") : (j.errors || ["No se pudo"])[0]); load(); loadOverview(); };
 $("b-archive").onclick = async () => { if (!await Dlg.confirm({icon: "danger", danger: true, confirm: "Archivar", title: `¿Archivar «${S ? S.name : "este bot"}»?`,
-  text: `Deja de funcionar y se guarda con todo su historial. Podrás reactivarlo desde el Resumen.${S && S.position ? "\n\nTiene una operación simulada abierta: quedará congelada hasta que lo reactives." : ""}${S && S.exec && S.exec.posicion ? (S.params.ex_cerrar_al_archivar ? "\n\nTiene una posición REAL en la cuenta sandbox: se cerrará a mercado." : "\n\nTiene una posición REAL en la cuenta sandbox: quedará abierta con su stop y su objetivo.") : ""}`})) return;
+  text: `Deja de funcionar y se guarda con todo su historial. Podrás reactivarlo desde el Resumen.${S && S.position ? "\n\nTiene una operación simulada abierta: quedará congelada hasta que lo reactives." : ""}${S && S.exec && S.exec.posicion ? (S.params.ex_cerrar_al_archivar ? "\n\nTiene una posición REAL en la cuenta: se cerrará a mercado." : "\n\nTiene una posición REAL en la cuenta: quedará abierta con su stop y su objetivo.") : ""}`})) return;
   const j = await post("/api/bots", {op: "archive", id: VIEW.id}); toast(j.ok ? "Bot archivado" : (j.errors || ["No se pudo"])[0]); await loadOverview(); location.hash = "#resumen"; };
 $("b-launch").onclick = async () => { const n = await Dlg.prompt({title: "Lanzar como bot nuevo", text: "Con los ajustes de esta prueba, en papel. ¿Qué nombre le pones?", input: `${FORM.symbol} ${FORM.timeframe}`, confirm: "Lanzar bot", maxlength: 40}); if (!n) return; launchBot(Object.assign({}, FORM), n, "lanzado desde una prueba en el histórico"); };
 $("cfg-copy").onchange = async e => { const id = e.target.value;

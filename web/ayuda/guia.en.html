@@ -10,7 +10,7 @@
     <div><b>Manual plan</b><span>Your analysis turned into rules: the bot executes it when the conditions are met.</span></div>
     <div><b>SMT</b><span>The connector with Claude: reads bots, candles and your drawings, and proposes plans. It never trades on its own.</span></div>
   </div>
-  <p class="ay-nota"><b>Sandbox only.</b> KaBor rejects <code>fp_live_</code> keys and any server other than the MFP sandbox. Nothing it does is financial advice: backtest and paper results do not guarantee future results.</p>
+  <p class="ay-nota"><b>Sandbox and, since 9.5, live accounts with guards.</b> Each key only goes to its own server: <code>fp_test_</code> to the MFP sandbox and <code>fp_live_</code> to production. Nothing KaBor does is financial advice: backtest and paper results do not guarantee future results.</p>
 </section>
 
 <section id="primeros-pasos">
@@ -52,6 +52,7 @@
   <ul>
     <li><b>Pause entries</b>: no new trades; the open one keeps its stop and target.</li>
     <li><b>Archive</b>: stops working and is kept with its full history. It can be reactivated from the Overview.</li>
+    <li><b>New stage</b>: saves the trades so far with their summary (trades, R, PF, win rate, drawdown) and their CSV, and the bot's stats, guardian, journal and test progress start again. It happens automatically when the bot switches to <code>real</code> (live) mode, so what you see is only the live account. Previous stages stay under “Bot controls” and in the ZIP report.</li>
     <li>Statuses: «Looking for signals», «Trade opened», «Loading history», «Paused», «Stopped by the guardian», «Strategy error».</li>
   </ul>
 </section>
@@ -238,10 +239,25 @@ python analizar_estrategias.py --archivo desglose_BTC_15m_2026-11-25.json</code>
   <ol>
     <li>In MFP → Settings → API Keys, create a <b>Test (Sandbox)</b> key with <b>Read And Trade</b> access (it starts with <code>fp_test_</code>).</li>
     <li>Panel → <b>Accounts</b> → «Add account»: name, key, «Find the accounts for this key», choose the account and turn on «Send orders».</li>
-    <li>In the bot → Bot tab → <b>Sandbox execution</b>: mode <code>sandbox</code>, its accounts and the risk per trade (start low).</li>
+    <li>In the bot → Bot tab → <b>Account execution</b>: mode <code>sandbox</code>, its accounts and the risk per trade (start low).</li>
   </ol>
   <figure><img src="/ayuda/img/en/cuentas.jpg" alt="Accounts"></figure>
   <p>Before each order it checks the account, its trading policy, the <b>daily loss</b> left after the stop, that the price has not already passed the stop, the cost, the minimum size, the notional and the leverage. Each order carries an idempotency key (it is never duplicated) and retries respect the API limits. Keys are only shown by their last 4 characters.</p>
+  <h3>Live accounts (since 9.5)</h3>
+  <p>To try a bot on a MyFundedPerps evaluation or funded account:</p>
+  <ol>
+    <li>In MFP → Settings → API Keys, create a <b>Live</b> key with <b>Read And Trade</b> level and limit it to <b>that account only</b> (it starts with <code>fp_live_</code>). That way, even if something went wrong, the key cannot reach your other accounts.</li>
+    <li>Dashboard → <b>Accounts</b> → “Add account”: paste the key, click “Find the accounts for this key” and choose the account. The <b>Live account</b> block appears: fill in its guards and type <code>OPERAR EN REAL</code> to confirm.</li>
+    <li>In the bot → <b>Account execution</b>: mode <code>real</code> (live), choose that account under “Accounts” and set a fixed $ risk below the account's maximum. In the menu, the bot shows the <b>LIVE</b> tag instead of SBX. In <code>sandbox</code> mode live accounts are never used.</li>
+  </ol>
+  <p>Before every order on a live account, KaBor checks against a fresh read of the account:</p>
+  <ul>
+    <li><b>Allowed assets</b>: only the ones on the list (NAS100 and XYZ100 count as the same one).</li>
+    <li><b>No manual plans or SMT</b>: “Manual plan” bots never trade on it, so nothing Claude proposes reaches a live account.</li>
+    <li><b>Maximum risk and notional per trade</b>: if the bot asks for more (multiplier included), the order is not sent.</li>
+    <li><b>Daily loss</b> (automatic lock is mandatory) and <b>total loss</b> from the starting balance: no order whose stop would exceed them. When the total loss is reached, the bots' positions are closed and the account is locked with no end date; to carry on, raise the limit and unlock it.</li>
+  </ul>
+  <p>Every live order reaches Telegram marked <b>REAL</b>, with the slippage against the reference price. A live account is never the default account for bots with no accounts chosen. On MFP, live keys get 60 reads per minute (30 in sandbox); KaBor stays at 24.</p>
   <h3>Account stream and read limit</h3>
   <p>MyFundedPerps limits reads (GET) to <b>30 per minute per key</b> in sandbox; placing, changing or closing orders doesn’t count. Since 9.4, KaBor opens one <b>account stream</b> per key: MFP pushes every change to orders, fills, positions and balance as it happens, so KaBor no longer checks the position on every candle or polls an order until it fills. An entry goes from about 12 reads to 1–3, and a close to none.</p>
   <ul>

@@ -96,6 +96,13 @@ CUENTA_RE = re.compile(r"^c[0-9]{1,4}$")
 MAX_CUENTAS_BOT = 5
 
 
+EN_CUENTAS = ["sandbox", "real"]    # modos de ejecución que envían órdenes a cuentas (9.5: «real»)
+
+
+def en_cuentas(P):
+    """¿Envía este bot órdenes a sus cuentas (modo sandbox o real)?"""
+    return (P or {}).get("ex_modo") in EN_CUENTAS
+
 def F(key, group, label, typ, default, help="", **kw):
     """Define un ajuste. Lo usan el núcleo y las estrategias."""
     d = {"key": key, "group": group, "label": label, "type": typ, "default": default, "help": help}
@@ -303,50 +310,54 @@ RESTO = [
     F("g_action", "Guardián (detiene el bot)", "Al alcanzar un límite", "select", "parar",
       "Parar: sin entradas hasta que lo reactives. Pausa: sigue al empezar el día o la semana siguiente.",
       options=["parar", "pausa"], env="G_ACTION"),
-    # ---- Ejecución en la cuenta sandbox (ejecucion.py). No cambia nada del modelo en papel. ----
-    F("ex_modo", "Ejecución en sandbox", "Modo", "select", "papel",
-      "Papel: solo simula. Sandbox: además envía las órdenes a las cuentas elegidas abajo (se dan de alta en el "
-      "menú Cuentas, con su clave). En cada cuenta, un solo bot por mercado.",
-      options=["papel", "sandbox"], env="EX_MODO"),
-    F("ex_cuentas", "Ejecución en sandbox", "Cuentas", "cuentas", [],
+    # ---- Ejecución en las cuentas (ejecucion.py). No cambia nada del modelo en papel. ----
+    # 9.5: «sandbox» opera en cuentas sandbox; «real», también en una cuenta real (con las barreras de cuentas.py).
+    F("ex_modo", "Ejecución en cuentas", "Modo", "select", "papel",
+      "Papel: solo simula. Sandbox: además envía las órdenes a las cuentas sandbox elegidas abajo. Real: también a "
+      "una cuenta real de MyFundedPerps (evaluación o fondeada), con sus barreras. Las cuentas se dan de alta en el "
+      "menú Cuentas, con su clave. En cada cuenta, un solo bot por mercado.",
+      options=["papel", "sandbox", "real"], env="EX_MODO"),
+    F("ex_cuentas", "Ejecución en cuentas", "Cuentas", "cuentas", [],
       "En qué cuentas opera. Con varias, la misma señal abre una orden en cada una, con su tamaño (y el "
-      "multiplicador de riesgo de cada cuenta). Si no eliges ninguna, usa la primera de la lista.",
-      show_if={"ex_modo": "sandbox"}),
-    F("ex_riesgo_modo", "Ejecución en sandbox", "Tamaño de la posición", "select", "% del balance",
+      "multiplicador de riesgo de cada cuenta). En modo sandbox no se usan las cuentas reales; si no eliges "
+      "ninguna, usa la primera sandbox de la lista. En modo real, elige la cuenta real (y, si quieres, sandbox para "
+      "comparar).",
+      show_if={"ex_modo": EN_CUENTAS}),
+    F("ex_riesgo_modo", "Ejecución en cuentas", "Tamaño de la posición", "select", "% del balance",
       "% del balance o importe fijo: lo que se pierde si salta el stop inicial (el tamaño se calcula). Tamaño fijo: "
       "siempre los mismos contratos (lo que se arriesga depende de la distancia al stop).",
       options=["% del balance", "importe fijo ($)", "tamaño fijo (contratos)"],
-      show_if={"ex_modo": "sandbox"}, env="EX_RIESGO_MODO"),
-    F("ex_riesgo_pct", "Ejecución en sandbox", "Riesgo por operación (% del balance)", "float", 0.25,
+      show_if={"ex_modo": EN_CUENTAS}, env="EX_RIESGO_MODO"),
+    F("ex_riesgo_pct", "Ejecución en cuentas", "Riesgo por operación (% del balance)", "float", 0.25,
       "Máximo 2 %: con rachas de pérdidas normales, más riesgo rompe el drawdown de la cuenta.",
-      min=0.01, max=2, step=0.01, show_if={"ex_modo": "sandbox", "ex_riesgo_modo": "% del balance"},
+      min=0.01, max=2, step=0.01, show_if={"ex_modo": EN_CUENTAS, "ex_riesgo_modo": "% del balance"},
       env="EX_RIESGO_PCT"),
-    F("ex_riesgo_usd", "Ejecución en sandbox", "Riesgo por operación ($)", "float", 250.0,
-      "", min=1, max=1e6, step=10, show_if={"ex_modo": "sandbox", "ex_riesgo_modo": "importe fijo ($)"},
+    F("ex_riesgo_usd", "Ejecución en cuentas", "Riesgo por operación ($)", "float", 250.0,
+      "", min=1, max=1e6, step=10, show_if={"ex_modo": EN_CUENTAS, "ex_riesgo_modo": "importe fijo ($)"},
       env="EX_RIESGO_USD"),
-    F("ex_tamano", "Ejecución en sandbox", "Tamaño fijo (contratos o unidades)", "float", 1.0,
+    F("ex_tamano", "Ejecución en cuentas", "Tamaño fijo (contratos o unidades)", "float", 1.0,
       "Lo que arriesgas = contratos × distancia al stop × valor del punto. Se respetan igualmente el nominal máximo y "
       "las comprobaciones de la cuenta.", min=0.0001, max=1e6, step=0.01,
-      show_if={"ex_modo": "sandbox", "ex_riesgo_modo": "tamaño fijo (contratos)"}, env="EX_TAMANO"),
-    F("ex_dll_min_pct", "Ejecución en sandbox", "No operar si tras el SL quedaría menos de (% del daily loss)",
+      show_if={"ex_modo": EN_CUENTAS, "ex_riesgo_modo": "tamaño fijo (contratos)"}, env="EX_TAMANO"),
+    F("ex_dll_min_pct", "Ejecución en cuentas", "No operar si tras el SL quedaría menos de (% del daily loss)",
       "float", 40, "Consulta la trading policy y la cuenta antes de cada orden. 0 = sin esta comprobación.",
-      min=0, max=100, step=5, show_if={"ex_modo": "sandbox"}, env="EX_DLL_MIN_PCT"),
-    F("ex_apalancamiento", "Ejecución en sandbox", "Apalancamiento máximo", "int", 10,
+      min=0, max=100, step=5, show_if={"ex_modo": EN_CUENTAS}, env="EX_DLL_MIN_PCT"),
+    F("ex_apalancamiento", "Ejecución en cuentas", "Apalancamiento máximo", "int", 10,
       "Se usa el mínimo necesario para el tamaño, sin pasar de este valor ni del máximo del mercado.",
-      min=1, max=100, show_if={"ex_modo": "sandbox"}, env="EX_APALANCAMIENTO"),
-    F("ex_margen", "Ejecución en sandbox", "Margen", "select", "cross", "", options=["cross", "isolated"],
-      show_if={"ex_modo": "sandbox"}, env="EX_MARGEN"),
-    F("ex_slippage_bps", "Ejecución en sandbox", "Tolerancia de deslizamiento (pb)", "float", 0,
+      min=1, max=100, show_if={"ex_modo": EN_CUENTAS}, env="EX_APALANCAMIENTO"),
+    F("ex_margen", "Ejecución en cuentas", "Margen", "select", "cross", "", options=["cross", "isolated"],
+      show_if={"ex_modo": EN_CUENTAS}, env="EX_MARGEN"),
+    F("ex_slippage_bps", "Ejecución en cuentas", "Tolerancia de deslizamiento (pb)", "float", 0,
       "Puntos básicos (10 = 0,10 %). 0 = la que tengas guardada en MyFundedPerps.", min=0, max=500, step=1,
-      show_if={"ex_modo": "sandbox"}, env="EX_SLIPPAGE_BPS"),
-    F("ex_nocional_max", "Ejecución en sandbox", "Nominal máximo por operación ($)", "float", 0,
+      show_if={"ex_modo": EN_CUENTAS}, env="EX_SLIPPAGE_BPS"),
+    F("ex_nocional_max", "Ejecución en cuentas", "Nominal máximo por operación ($)", "float", 0,
       "Si el tamaño por riesgo lo supera, se reduce. 0 = sin límite propio (se respeta el de la cuenta).",
-      min=0, max=1e8, step=1000, show_if={"ex_modo": "sandbox"}, env="EX_NOCIONAL_MAX"),
-    F("ex_alinear", "Ejecución en sandbox", "Cerrar la posición real si el modelo no la tiene", "bool", True,
+      min=0, max=1e8, step=1000, show_if={"ex_modo": EN_CUENTAS}, env="EX_NOCIONAL_MAX"),
+    F("ex_alinear", "Ejecución en cuentas", "Cerrar la posición real si el modelo no la tiene", "bool", True,
       "Si el modelo cierra (o descarta la entrada) y la posición real sigue abierta, se cierra a mercado.",
-      show_if={"ex_modo": "sandbox"}, env="EX_ALINEAR"),
-    F("ex_cerrar_al_archivar", "Ejecución en sandbox", "Cerrar la posición real al archivar el bot", "bool", True,
-      "Si no, queda abierta en la cuenta con su stop y su objetivo.", show_if={"ex_modo": "sandbox"},
+      show_if={"ex_modo": EN_CUENTAS}, env="EX_ALINEAR"),
+    F("ex_cerrar_al_archivar", "Ejecución en cuentas", "Cerrar la posición real al archivar el bot", "bool", True,
+      "Si no, queda abierta en la cuenta con su stop y su objetivo.", show_if={"ex_modo": EN_CUENTAS},
       env="EX_CERRAR_ARCHIVAR"),
 ]
 COMMON = PRINCIPIO + RESTO

@@ -48,3 +48,4 @@ estrategias/anteriores/
 estrategias/.comprobando/
 # add here your own strategies that you don't want to publish, e.g.:
 # estrategias/mi_estrategia.py
+.pytest_cache/

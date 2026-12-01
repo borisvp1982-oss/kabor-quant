@@ -20,7 +20,7 @@ import nucleo as K
 
 MAX_COMBOS = 225
 MAX_VALORES = 15
-EXCLUIR_GRUPOS = ("Mercado", "Ejecución en sandbox", "Guardián (detiene el bot)")
+EXCLUIR_GRUPOS = ("Mercado", "Ejecución en cuentas", "Guardián (detiene el bot)")
 EXCLUIR_TIPOS = ("symbol", "strategy", "cuentas", "text")
 METRICAS = {
     "total": "R total",

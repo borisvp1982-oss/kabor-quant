@@ -9,9 +9,11 @@ avisos por Telegram con captura del gráfico. Pensado para la Raspberry Pi.
 Cada bot funciona en PAPEL (como hasta la 4.0) o, si se activa, también en una o varias CUENTAS SANDBOX:
   * Velas y precios: WebSocket público de datos de mercado de MyFundedPerps (no lleva clave).
   * Cuentas (cuentas.py, desde la 6.3): se dan de alta en el panel, cada una con su clave fp_test_. Órdenes solo si
-    «Enviar órdenes» está activado en el panel y el bot tiene «Ejecución en sandbox → Modo: sandbox» con sus
+    «Enviar órdenes» está activado en el panel y el bot tiene «Ejecución en cuentas → Modo: sandbox o real» con sus
     cuentas elegidas (ejecucion.py). Cada cuenta se puede bloquear a mano o al llegar a un límite del día.
-    Nunca opera en cuentas reales: solo acepta claves fp_test_ y el host del sandbox.
+    Desde la 9.5 también cuentas REALES (clave fp_live_, host de producción), solo desde el panel y con sus barreras:
+    activos permitidos, tope de riesgo y de nominal, sin planes manuales ni SMT, pérdida del día y pérdida total.
+    La clave de config.env (FP_MFP_KEY) sigue siendo solo de sandbox.
   * Telegram (opcional): solo envía mensajes a tu chat y lee los comandos que le escribes.
 
 Uso:
@@ -71,7 +73,7 @@ import fiscal as FI  # noqa: E402
 import temas as TM  # noqa: E402
 
 APP = "KaBor Quant"
-VERSION = "9.4.4"
+VERSION = "9.7.6"
 WEB_DIR = os.path.join(HERE, "web")
 ESTATICOS = {"/favicon.svg": ("favicon.svg", "image/svg+xml"), "/icono-180.png": ("icono-180.png", "image/png"),
              "/icono-512.png": ("icono-512.png", "image/png"), "/icono-192.png": ("icono-192.png", "image/png"),
@@ -80,10 +82,39 @@ ESTATICOS = {"/favicon.svg": ("favicon.svg", "image/svg+xml"), "/icono-180.png":
              "/i18n.js": ("i18n.js", "text/javascript; charset=utf-8"),
              "/vendor/lightweight-charts.js": ("vendor/lightweight-charts.standalone.production.js",
                                                "text/javascript; charset=utf-8"),
+             "/fonts/outfit-300.woff2": ("fonts/outfit-300.woff2", "font/woff2"),
+             "/fonts/outfit-400.woff2": ("fonts/outfit-400.woff2", "font/woff2"),
+             "/fonts/outfit-500.woff2": ("fonts/outfit-500.woff2", "font/woff2"),
+             "/fonts/outfit-600.woff2": ("fonts/outfit-600.woff2", "font/woff2"),
+             "/fonts/outfit-700.woff2": ("fonts/outfit-700.woff2", "font/woff2"),
+             "/fonts/plex-sans-400.woff2": ("fonts/plex-sans-400.woff2", "font/woff2"),
+             "/fonts/plex-sans-500.woff2": ("fonts/plex-sans-500.woff2", "font/woff2"),
+             "/fonts/plex-sans-600.woff2": ("fonts/plex-sans-600.woff2", "font/woff2"),
+             "/fonts/plex-sans-700.woff2": ("fonts/plex-sans-700.woff2", "font/woff2"),
+             "/fonts/plex-mono-400.woff2": ("fonts/plex-mono-400.woff2", "font/woff2"),
+             "/fonts/plex-mono-500.woff2": ("fonts/plex-mono-500.woff2", "font/woff2"),
+             "/fonts/plex-mono-600.woff2": ("fonts/plex-mono-600.woff2", "font/woff2"),
              "/i18n/en.json": ("i18n/en.json", "application/json; charset=utf-8"),
              "/i18n/fr.json": ("i18n/fr.json", "application/json; charset=utf-8")}
 SANDBOX_HOST = "https://sandbox.myfundedperpetuals.com"
 STREAM_URL = "wss://api-stream.myfundedperpetuals.com/v1/market-data"
+# 9.7.5: desde el 1/12/2026 17:00 UTC el stream de mercado exige compresión y una clave REAL (fp_live_; basta de solo
+# lectura) en la cabecera Authorization, con 5 conexiones por clave y 30 conexiones por minuto por IP como máximo.
+# La clave sale de FP_DATA_KEY en config.env o, si no está, de la primera cuenta real dada de alta en Cuentas.
+DATA_KEY = lambda: env("DATA_KEY", "")
+
+
+def _cabecera_datos():
+    try:
+        k = (DATA_KEY() or "").strip()
+    except Exception:
+        k = ""
+    return ["Authorization: Bearer " + k] if k else None
+
+
+class DatosRechazados(RuntimeError):
+    """MFP rechazó la conexión de datos (clave, compresión o límite): no se reintenta hasta que pase la espera."""
+
 HIST_N = 3000            # velas en memoria por bot para recalcular al cambiar ajustes
 BT_MAX = 60000           # velas máximas en un backtest del panel
 MAX_BOTS = 10
@@ -304,11 +335,38 @@ def as_list(res):
 
 
 def _wsmod():
+    """9.7.4: WebSocket con compresión (MyFundedPerps la exige desde el 1/12/2026); ver ws_compat.py."""
     try:
-        import websocket  # paquete websocket-client
-        return websocket
+        import ws_compat
+        return ws_compat
     except ImportError:
-        sys.exit("Falta el paquete websocket-client: ejecuta install.sh")
+        sys.exit("Faltan los paquetes de WebSocket (websockets o websocket-client): ejecuta install.sh")
+
+
+def _espera_rechazo(e):
+    """Segundos de espera tras un rechazo del stream de datos (no gastar las 30 conexiones por minuto por IP)."""
+    code = getattr(e, "status_code", None)
+    h = getattr(e, "resp_headers", None) or {}
+    ra = h.get("retry-after") or h.get("Retry-After")
+    if code == 429 or code == 503:
+        try:
+            return max(float(ra), 10)
+        except (TypeError, ValueError):
+            return 60
+    return 300 if code in (400, 401, 403) else 30
+
+
+def _motivo_rechazo(e):
+    code, txt = getattr(e, "status_code", None), str(e)
+    if "compression_required" in txt:
+        return "MyFundedPerps exige compresión y falta el paquete «websockets» (~/kcbot2/venv/bin/pip install websockets)"
+    if code in (401, 403) or "key" in txt.lower() or "unauthor" in txt.lower():
+        return ("MyFundedPerps exige una clave real (fp_live_) para los precios: da de alta tu cuenta real en Cuentas "
+                "o pon FP_DATA_KEY=fp_live_… en config.env" if not _cabecera_datos() else
+                "MyFundedPerps no acepta la clave de datos ({}): revisa la clave real o FP_DATA_KEY".format(code))
+    if code == 429:
+        return "MyFundedPerps pide esperar (demasiadas conexiones)"
+    return "conexión rechazada: " + txt[:220]
 
 
 # ============================ WebSocket: consultas de historial ============================
@@ -332,7 +390,15 @@ class MFPStream:
 
     def _connect(self):
         self._close()
-        self.ws = self.wsmod.create_connection(STREAM_URL, timeout=20)
+        if time.time() < getattr(self, "pausa_hasta", 0):
+            raise DatosRechazados(self.pausa_motivo)
+        try:
+            self.ws = self.wsmod.create_connection(STREAM_URL, timeout=20, header=_cabecera_datos())
+        except self.wsmod.WebSocketBadStatusException as e:
+            self.pausa_hasta, self.pausa_motivo = time.time() + _espera_rechazo(e), _motivo_rechazo(e)
+            self.log("Datos de mercado: {} (reintento en {:.0f} s)".format(self.pausa_motivo,
+                                                                          self.pausa_hasta - time.time()), "error")
+            raise DatosRechazados(self.pausa_motivo) from None
         self.draining = False
         if self.connected_once and self.on_reconnect:
             self.on_reconnect()
@@ -374,6 +440,8 @@ class MFPStream:
                     last = e
                     if "transport" not in str(e).lower() and "HistoryFetchFailed" not in str(e):
                         raise
+                except DatosRechazados:
+                    raise
                 except Exception as e:
                     last = e
                     self._close()
@@ -491,7 +559,14 @@ class LiveFeed:
         backoff = 2
         while True:
             try:
-                self.ws = self.wsmod.create_connection(STREAM_URL, timeout=40, enable_multithread=True)
+                try:
+                    self.ws = self.wsmod.create_connection(STREAM_URL, timeout=40, enable_multithread=True,
+                                                           header=_cabecera_datos())
+                except self.wsmod.WebSocketBadStatusException as e:
+                    self.err = _motivo_rechazo(e)
+                    self.log("Feed en directo: {}".format(self.err), "error")
+                    time.sleep(_espera_rechazo(e) + random.random() * 5)
+                    continue
                 with self.lock:
                     self.active, self.by_id, self.sub_map = {}, {}, {}
                 self.connected, self.since, self.err = True, now_ms(), None
@@ -1148,7 +1223,78 @@ class Engine:
                                 "day": d, "week": wkey(d)})
                 except (KeyError, ValueError):
                     continue
+        # 9.5.3: en la etapa real, los $ con el riesgo de la cuenta real (las de la 9.5.2 se anotaron con el de papel)
+        E = (getattr(self, "meta", None) or {}).get("etapa") or {}
+        if E.get("modo") == "real" and getattr(self, "P", None):
+            k = self.riesgo_usd()
+            for x in out:
+                if x["t_open"] >= int(E.get("desde") or 0):
+                    x["usd"] = round(x["r"] * k, 2) if k else None
+            self._aplicar_reales(out)
         return out
+
+    # ---------- importes reales (9.5.4) ----------
+    def _cierres_reales(self):
+        """Cierres de las cuentas reales del bot en ejecuciones.csv: [(t_señal, lado, pnl, R real)]. Con caché."""
+        path = self.p("ejecuciones.csv")
+        try:
+            st = os.stat(path)
+        except OSError:
+            return []
+        clave = (st.st_mtime, st.st_size)
+        if getattr(self, "_reales_clave", None) == clave:
+            return self._reales
+        g = getattr(self.hub, "cuentas", None)
+        out = []
+        try:
+            with open(path, encoding="utf-8") as f:
+                for row in csv.DictReader(f):
+                    c = g.get(row.get("cuenta_id")) if g else None
+                    if not (c and c.live) or not row.get("senal_utc"):
+                        continue
+                    if "pendiente" in (row.get("notas") or "") or (
+                            not float(row.get("pnl_usd") or 0) and row.get("comisiones") in ("", None)):
+                        continue        # 9.5.5: sin el resultado de MFP todavía: se ve la estimación
+                    ts = int(datetime.strptime(row["senal_utc"], "%Y-%m-%d %H:%M").replace(
+                        tzinfo=timezone.utc).timestamp() * 1000)
+                    out.append((ts, 1 if row.get("lado") == "LONG" else -1, float(row.get("pnl_usd") or 0),
+                                float(row.get("R_real") or 0)))
+        except (OSError, ValueError, KeyError):
+            return []
+        self._reales_clave, self._reales = clave, out
+        return out
+
+    def _aplicar_reales(self, trades=None):
+        """Pone a cada operación de la etapa real el importe exacto que dio la cuenta (pnl de MyFundedPerps), en vez
+        de R × riesgo. Se empareja con la señal: misma dirección y la operación del modelo abierta entre la señal y
+        dos velas después. Devuelve cuántas cambió."""
+        trades = self.trades if trades is None else trades
+        E = self.meta.get("etapa") or {}
+        if E.get("modo") != "real":
+            return 0
+        reales = self._cierres_reales()
+        if not reales:
+            return 0
+        desde, tf, n = int(E.get("desde") or 0), self.tf_ms, 0
+        usadas = set()
+        for x in trades:
+            if x["t_open"] < desde:
+                continue
+            m = [i for i, (ts, sd, _, _) in enumerate(reales)
+                 if i not in usadas and sd == x["side"] and ts - 60_000 <= x["t_open"] <= ts + 2 * tf]
+            if not m:
+                continue
+            i = min(m, key=lambda j: abs(x["t_open"] - reales[j][0]))
+            usadas.add(i)
+            x["usd"], x["r_real"], x["usd_real"] = round(reales[i][2], 2), round(reales[i][3], 3), True
+            n += 1
+        return n
+
+    def al_cerrar_real(self):
+        """Lo llama el Ejecutor al anotar un cierre real: actualiza el importe de la operación del modelo."""
+        with self.lock:
+            if self._aplicar_reales():
+                self._guard_check(self.last_t or now_ms())
 
     def _migrate_trades_csv(self):
         """Los CSV de la 2.x no tienen las columnas nuevas: se reescriben una vez."""
@@ -1168,6 +1314,94 @@ class Engine:
             for r in rows:
                 w.writerow([r.get(c, "0" if c in ("ampliaciones", "trailing") else "") for c in TRADE_COLS])
         os.replace(tmp, path)
+
+    # ---------- etapas (9.5.2) ----------
+    def etapas(self):
+        return list(self.meta.get("etapas") or [])
+
+    def riesgo_usd(self):
+        """Riesgo por operación para pasar R a $ (resultados, guardián en $, avisos).
+
+        9.5.3: en modo real con importe fijo, el de la cuenta real (riesgo × multiplicador de la cuenta), no el
+        «Riesgo por operación» del guardián, que es de papel: así los $ del bot son los de la cuenta real."""
+        P = self.P
+        if P.get("ex_modo") == "real" and P.get("ex_riesgo_modo") == "importe fijo ($)":
+            g = getattr(self.hub, "cuentas", None)
+            reales = [g.get(c) for c in (P.get("ex_cuentas") or [])] if g else []
+            reales = [c for c in reales if c and c.live]
+            if reales:
+                return round(float(P.get("ex_riesgo_usd") or 0) * reales[0].mult, 4)
+        return P.get("risk_usd") or 0
+
+    def _inicio(self):
+        """Inicio de la prueba: el del bot o, si es posterior, el de su etapa actual."""
+        return max(self.started_at, int((self.meta.get("etapa") or {}).get("desde") or 0))
+
+    def nueva_etapa(self, motivo, desde=None):
+        """Empieza una etapa nueva: las operaciones abiertas antes de «desde» pasan a etapas/etapa_N_operaciones.csv
+        con su resumen, y las estadísticas, el guardián y el diario del bot cuentan desde aquí. ejecuciones.csv y los
+        eventos no se tocan. Devuelve la etapa archivada (o None si no había nada que archivar)."""
+        desde = int(desde or now_ms())
+        path = self.p("operaciones.csv")
+        with self.lock:
+            viejas = [x for x in self.trades if x["t_open"] < desde]
+            et = self.etapas()
+            n = len(et) + 1
+            prev = self.meta.get("etapa") or {}
+            arch = None
+            if viejas:
+                os.makedirs(self.p("etapas"), exist_ok=True)
+                nombre = "etapa_{}_operaciones.csv".format(n)
+                with open(path, encoding="utf-8") as f:
+                    rows = list(csv.DictReader(f))
+                antes = [r for r in rows if int(r.get("apertura_ms") or 0) < desde]
+                resto = [r for r in rows if int(r.get("apertura_ms") or 0) >= desde]
+                for fname, rr in ((os.path.join(self.p("etapas"), nombre), antes), (path, resto)):
+                    tmp = fname + ".tmp"
+                    with open(tmp, "w", newline="", encoding="utf-8") as f:
+                        w = csv.DictWriter(f, fieldnames=TRADE_COLS, extrasaction="ignore")
+                        w.writeheader()
+                        w.writerows(rr)
+                    os.replace(tmp, fname)
+                m = K.metrics(viejas)
+                usd = [x["usd"] for x in viejas if x.get("usd") is not None]
+                arch = {"n": n, "desde": prev.get("desde") or min(x["t_open"] for x in viejas), "hasta": desde,
+                        "modo": prev.get("modo") or "papel / sandbox", "motivo_fin": motivo[:120],
+                        "ops": m["n"], "total_r": round(m["total_r"], 2), "pf": r2(m["pf"]),
+                        "winrate": round(m["winrate"], 1), "max_dd": round(m["max_dd"], 2),
+                        "usd": round(sum(usd), 2) if usd else None, "archivo": nombre}
+                et.append(arch)
+                self.meta["etapas"] = et
+            self.meta["etapa"] = {"n": len(et) + 1, "desde": desde, "modo": self.P.get("ex_modo"), "motivo": motivo[:120]}
+            self.hub._save_meta()
+            self.trades = self._load_trades()
+            t = self.last_t or now_ms()
+            msg = ("Etapa nueva ({}): {} operaciones anteriores guardadas en etapas/{} ({:+.2f} R). Las estadísticas "
+                   "empiezan de cero.".format(motivo, arch["ops"], arch["archivo"], arch["total_r"]) if arch else
+                   "Etapa nueva ({}): no había operaciones anteriores.".format(motivo))
+            self.log(msg, "warn")
+            self._event(t, "configuracion", info=msg[:300])
+            self._save_state()
+        return arch
+
+    def _desde_real(self):
+        """Desde cuándo opera el bot en una cuenta real: la primera configuración de la racha final que la tiene
+        elegida (en la 9.5 eso podía ser en modo sandbox)."""
+        g = self.hub.cuentas
+        es_real = lambda P: P.get("ex_modo") in ("sandbox", "real") and any(
+            (g.get(c) and g.get(c).live) for c in (P.get("ex_cuentas") or []))
+        desde = None
+        for c in reversed(self.store.history()):
+            if not es_real(c.get("params") or {}):
+                break
+            desde = c.get("saved_at")
+        return desde or now_ms()
+
+    def etapa_inicial_real(self):
+        """9.5.2: un bot que ya opera en una cuenta real sin etapa propia la empieza cuando se le eligió la cuenta."""
+        if self.meta.get("etapa") or self.P.get("ex_modo") != "real":
+            return None
+        return self.nueva_etapa("pasa a cuenta real", self._desde_real())
 
     # ---------- arranque, recarga y recálculo ----------
     def informe_estrategias(self):
@@ -1313,6 +1547,8 @@ class Engine:
                 seen.add(f["key"])
             self.P, self.cfg_id, self.cfg_saved = P, c["id"], c["saved_at"]
             self.ex.sincronizar()
+            if P.get("ex_modo") == "real" and old.get("ex_modo") != "real":   # 9.5.2: al pasar a real, etapa nueva
+                self.nueva_etapa("pasa a cuenta real", self._desde_real())
             t = self.last_t or now_ms()
             msg = "Configuración nº {} aplicada. Cambios: {}".format(c["id"], ", ".join(changed) or "ninguno")
             self.log(msg, "warn")
@@ -1458,7 +1694,7 @@ class Engine:
             ori = (extra or {}).get("estrategia") if kind == "exit" else (self.st.pending or self.st.pos or {}).get("origen")
             if ori:
                 nm += " · 🧩 {} ({})".format(A.esc(self.nombre_estrategia(ori)), self.tf_estrategia(ori) or self.P["timeframe"])
-        risk = self.P["risk_usd"]
+        risk = self.riesgo_usd()
         pct = lambda a, b: A.fpx(100 * a / b, 2) + " %" if b else "–"
         if kind == "signal":
             if self._late(t):
@@ -1616,8 +1852,10 @@ class Engine:
             x.update({"n": len(self.trades) + 1, "cfg": self.cfg_id, "symbol": self.P["symbol"],
                       "tf": self.P["timeframe"], "r": round(x["r"], 3), "stop_pct": round(x["stop_pct"], 4),
                       "dur": round((t + self.tf_ms - x["t_open"]) / 60000, 1), "day": d, "week": wkey(d)})
-            usd = round(x["r"] * self.P["risk_usd"], 2) if self.P["risk_usd"] else ""
+            usd = round(x["r"] * self.riesgo_usd(), 2) if self.riesgo_usd() else ""
             x["usd"] = usd if usd != "" else None
+            if self._aplicar_reales([x]):      # 9.5.4: si la cuenta real ya cerró, su importe exacto
+                usd = x["usd"]
             self.trades.append(x)
             append_csv(self.p("operaciones.csv"), TRADE_COLS, [
                 x["n"], x["cfg"], x["symbol"], x["tf"], S(x["side"]), fmt_utc(x["t_open"]), fmt_utc(t), x["t_open"], t,
@@ -1672,7 +1910,7 @@ class Engine:
 
     # ---------- guardián ----------
     def _unit(self, r):
-        return r * self.P["risk_usd"] if self.P["g_unit"] == "USD" else r
+        return r * self.riesgo_usd() if self.P["g_unit"] == "USD" else r
 
     def limits(self):
         P = self.P
@@ -1681,7 +1919,10 @@ class Engine:
 
     def period_value(self, scope, key):
         k = "week" if scope == "semana" else "day"
-        return self._unit(sum(x["r"] for x in self.trades if x[k] == key and x["t_close"] >= self.guard_base))
+        tr = [x for x in self.trades if x[k] == key and x["t_close"] >= self.guard_base]
+        if self.P["g_unit"] == "USD":     # 9.5.4: lo que ya se cerró en la cuenta real cuenta con su importe exacto
+            return sum(x["usd"] if x.get("usd_real") else x["r"] * self.riesgo_usd() for x in tr)
+        return sum(x["r"] for x in tr)
 
     def _guard_check(self, t):
         if self.guard:
@@ -1875,8 +2116,8 @@ class Engine:
                 ("Salidas", ", ".join("{} {}".format(self.why_names().get(k, k), v)
                                       for k, v in sorted(m["why"].items())) or "-"),
                 ("Con venta parcial / con ampliación", "{} / {}".format(m["partials"], m["extended"]))]
-        if P["risk_usd"]:
-            rows.append(("Resultado en dinero", "{:+,.2f} $".format(m["total_r"] * P["risk_usd"])))
+        if self.riesgo_usd():
+            rows.append(("Resultado en dinero", "{:+,.2f} $".format(m["total_r"] * self.riesgo_usd())))
         L += ["| {} | {} |".format(a, b) for a, b in rows]
         if trades:
             cfgs = sorted({t.get("cfg", 0) for t in trades})
@@ -1923,7 +2164,7 @@ class Engine:
                   "config.json"):
             if os.path.exists(self.p(f)):
                 z.write(self.p(f), prefix + f)
-        for folder in ("informes", "logs", "configs"):
+        for folder in ("informes", "logs", "configs", "etapas"):
             d = self.p(folder)
             if os.path.isdir(d):
                 for f in sorted(os.listdir(d)):
@@ -2097,6 +2338,7 @@ class Engine:
                     "pf": r2(m["pf"]), "max_dd": round(m["max_dd"], 2), "position": pos, "trend": self.trend(),
                     "days": round((now - self.started_at) / 86_400_000, 1), "g_unit": P["g_unit"],
                     "exec": {"modo": P.get("ex_modo"), "activo": self.ex.activo(), "real": bool(self.ex.pos),
+                             "en_real": any(x.activo() and getattr(x.cta, "live", False) for x in self.ex.lista()),
                              "cuentas": [x["cuenta_nombre"] for x in self.ex.public()["cuentas"] if x["activo"]]},
                     "equity": [e[1] for e in equity_curve(self.trades)][-120:], "parada": self.parada_info()}
 
@@ -2188,12 +2430,12 @@ class Engine:
                 "status": code, "status_text": text, "symbol": P["symbol"], "tf": P["timeframe"], "market": self.market,
                 "price": price, "price_t": pt, "price_kind": kind, "last_candle": self.last_t, "live_t": self.live_t,
                 "paused": self.paused, "guard": self.guard, "cfg_id": self.cfg_id, "cfg_saved": self.cfg_saved,
-                "scope": scope,
+                "scope": scope, "etapa": self.meta.get("etapa"), "etapas": self.etapas(),
                 "today": {"label": day_label(d), "n": len(today), "r": round(sum(x["r"] for x in today), 2)},
                 "week": {"label": week_label(w), "n": len(week), "r": round(sum(x["r"] for x in week), 2)},
                 "metrics": {k: (r2(v, 3) if isinstance(v, float) else v) for k, v in m.items()},
-                "risk_usd": P["risk_usd"], "g_unit": P["g_unit"], "g_action": P["g_action"], "limits": lim,
-                "progress": {"started_at": self.started_at, "days": round((now - self.started_at) / 86_400_000, 2),
+                "risk_usd": self.riesgo_usd(), "riesgo_real": self.riesgo_usd() != P["risk_usd"], "g_unit": P["g_unit"], "g_action": P["g_action"], "limits": lim,
+                "progress": {"started_at": self._inicio(), "days": round((now - self._inicio()) / 86_400_000, 2),
                              "target": self.c.test_days},
                 "counters": self.cnt, "restarts": self.restarts, "position": pos,
                 "pending": ({"side": "LONG" if st.pending["side"] == 1 else "SHORT", "sl": st.pending["sl"]}
@@ -2208,6 +2450,8 @@ class Engine:
                 "equity": equity_curve(tr), "daily": [], "hourly": [[h, 0, 0.0] for h in range(24)],
                 "sides": {s: K.metrics([x for x in tr if x["side"] == v]) for s, v in (("LONG", 1), ("SHORT", -1))},
                 "trades": [dict(x, day_label=day_label(x["day"])) for x in tr[-60:]][::-1],
+                "usd_total": round(sum(x["usd"] if x.get("usd_real") else x["r"] * self.riesgo_usd() for x in tr), 2)
+                if self.riesgo_usd() else None,
                 "events": list(self.events)[-60:][::-1], "log": list(self.log.recent)[-80:][::-1],
                 "chart": chart, "health": {"data_ok_t": self.data_ok_t, "data_err": self.data_err},
                 "params": P, "local_tz": self.c.local_tz, "filter_names": self.filter_names(),
@@ -2429,7 +2673,25 @@ class Hub:
                 except Exception as e:
                     b.log("Error vigilando la orden límite: {}".format(e), "error")
 
+    def clave_datos(self):
+        """9.7.5: clave para el stream de mercado: FP_DATA_KEY o la de la primera cuenta real (fp_live_)."""
+        k = env("DATA_KEY", "")
+        if k:
+            return k
+        try:
+            for c in list(self.cuentas.cuentas.values()):
+                if getattr(c, "live", False) and c.clave:
+                    return c.clave
+        except Exception:
+            pass
+        return ""
+
     def start(self):
+        global DATA_KEY
+        DATA_KEY = self.clave_datos
+        if not self.clave_datos():
+            self.log("Desde el 1/12/2026 MyFundedPerps exige una clave real (fp_live_) para los precios: da de alta tu "
+                     "cuenta real en Cuentas o pon FP_DATA_KEY=fp_live_… en config.env", "error")
         self.avisos = A.Avisos("avisos.json", self.log, self.tz, commands=self.telegram_command)
         self.req = MFPStream(self.log, self._count_req_reconnect)
         self.feed = LiveFeed(self, self.log)
@@ -2437,6 +2699,12 @@ class Hub:
             self.create("GOLD 5m", K.defaults(), "primer bot (valores por defecto)", start=False)
         for m in self.meta:
             self._spawn(m, run=not m.get("archived"))
+        self._modo_real()
+        for b in list(self.bots.values()):         # 9.5.2: etapa propia para los bots que ya operan en real
+            try:
+                b.etapa_inicial_real()
+            except Exception as e:
+                self.log("«{}»: no se pudo empezar la etapa real: {}".format(b.name, e), "error")
         threading.Thread(target=self._monitor, daemon=True, name="vigilancia").start()
         threading.Thread(target=self._vigilar_limites, daemon=True, name="limites").start()
         self.vigil.start()
@@ -2444,6 +2712,19 @@ class Hub:
         if self.avisos.wants("problemas"):
             self.avisos.push("problemas", "▶️ <b>Programa en marcha</b> (v{}) · {} bot{} activo{}".format(
                 VERSION, len(act), "" if len(act) == 1 else "s", "" if len(act) == 1 else "s"))
+
+    def _modo_real(self):
+        """9.5: un bot en modo «sandbox» con una cuenta real elegida pasa a modo «real» (así lo dejó la 9.5 previa,
+        cuando el modo sandbox también enviaba a cuentas reales)."""
+        for b in list(self.bots.values()):
+            P = b.P
+            if P.get("ex_modo") != "sandbox" or b.meta.get("archived"):
+                continue
+            if any((self.cuentas.get(c) and self.cuentas.get(c).live) for c in (P.get("ex_cuentas") or [])):
+                try:
+                    b.apply_config(dict(P, ex_modo="real"), "modo real: opera en una cuenta real")
+                except Exception as e:
+                    self.log("No se pudo pasar «{}» a modo real: {}".format(b.name, e), "error")
 
     def _count_req_reconnect(self):
         self.req_reconnects += 1
@@ -2458,14 +2739,27 @@ class Hub:
     def exec_conflicts(self, P, bot_id=None):
         """Las cuentas elegidas tienen que existir, y en cada cuenta solo un bot por mercado (compartirían la
         posición)."""
-        if P.get("ex_modo") != "sandbox":
+        modo = P.get("ex_modo")
+        if modo not in ("sandbox", "real"):
             return []
         g = self.cuentas
         if not g.lista():
-            return ["Para operar en sandbox da de alta antes una cuenta con su clave (menú Cuentas)."]
+            return ["Para operar en cuentas da de alta antes una cuenta con su clave (menú Cuentas)."]
         malas = [c for c in (P.get("ex_cuentas") or []) if not g.get(c)]
         if malas:
             return ["Cuentas que ya no existen: {}. Revisa «Cuentas» en Ejecución.".format(", ".join(malas))]
+        elegidas = [g.get(c) for c in (P.get("ex_cuentas") or [])]
+        reales = [c for c in elegidas if c.live]
+        if modo == "sandbox" and reales:          # 9.5
+            return ["«{}» es una cuenta real: pon el modo «real» o quítala de las cuentas del bot.".format(
+                reales[0].nombre)]
+        if modo == "real":
+            if not reales:
+                return ["Modo real: elige una cuenta real en «Cuentas» (se dan de alta en el menú Cuentas)."]
+            for c in reales:
+                ok, why = c.permite_bot(P)
+                if not ok:
+                    return ["«{}»: {}.".format(c.nombre, why)]
         mias = set(g.para_bot(P))
         for b in self.bots.values():
             if b.id == bot_id or b.meta.get("archived") or b.P.get("symbol") != P.get("symbol"):
@@ -3241,7 +3535,7 @@ class Hub:
 
 
 # ============================ panel web ============================
-LOGIN_CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+LOGIN_CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; "
              "img-src 'self' data:; connect-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; "
              "base-uri 'none'")
 
@@ -3607,7 +3901,8 @@ def make_handler(hub, cfg, acc):
                    "market_keys": list(K.MARKET_KEYS),
                    "instruments": hub.markets.list(), "in_use": sorted(hub.active_symbols()),
                    "cuentas": [{"id": c.id, "nombre": c.nombre, "activa": c.activa, "listo": c.listo(),
-                                "bloqueada": c.bloqueada()[0], "mult": c.mult} for c in hub.cuentas.lista()],
+                                "bloqueada": c.bloqueada()[0], "mult": c.mult, "live": c.live,
+                                "simbolos": c.live_cfg["simbolos"] if c.live else None} for c in hub.cuentas.lista()],
                    "cuenta_defecto": hub.cuentas.por_defecto(), "ordenes": hub.cuentas.ordenes}
             if b is not None:
                 hist = []
@@ -3749,6 +4044,14 @@ def make_handler(hub, cfg, acc):
                         with b.lock:
                             md = b.report_md("Informe completo · " + b.name, b.trades)
                         return self._send(200, md, "text/markdown; charset=utf-8")
+                    if what == "etapa" and len(parts) == 5:      # /api/b/<id>/etapa/<n>.csv
+                        n = parts[4][:-4] if parts[4].endswith(".csv") else ""
+                        e = next((x for x in b.etapas() if str(x.get("n")) == n), None)
+                        if not e or not os.path.isfile(os.path.join(b.p("etapas"), e["archivo"])):
+                            raise KeyError("No existe esa etapa")
+                        with open(os.path.join(b.p("etapas"), e["archivo"]), "rb") as fh:
+                            return self._send(200, fh.read(), "text/csv; charset=utf-8", {
+                                "Content-Disposition": 'attachment; filename="bot{}_{}"'.format(b.id, e["archivo"])})
                     if what == "informe.zip":
                         buf = io.BytesIO()
                         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -3894,6 +4197,12 @@ def make_handler(hub, cfg, acc):
                         hub.unarchive(bid)
                     elif op == "rename":
                         hub.rename(bid, str(body.get("name", "")))
+                    elif op == "etapa":
+                        b = hub.bots.get(bid)
+                        if not b:
+                            return self._json({"ok": False, "errors": ["No existe ese bot"]}, 404)
+                        arch = b.nueva_etapa(str(body.get("motivo") or "a mano").strip()[:80] or "a mano")
+                        return self._json({"ok": True, "archivada": arch})
                     else:
                         return self._json({"ok": False, "errors": ["Operación desconocida"]}, 400)
                     return self._json({"ok": True})
@@ -4114,7 +4423,12 @@ def run(cfg, log):
     g = hub.cuentas
     if g.ordenes and g.lista():
         log("{} v{} | {} bots | ÓRDENES ACTIVADAS para los bots en modo sandbox · cuentas: {}".format(
-            APP, VERSION, n, ", ".join(c.nombre for c in g.lista())), "warn")
+            APP, VERSION, n, ", ".join(c.nombre + (" (REAL)" if c.live else "") for c in g.lista())), "warn")
+        for c in g.lista():
+            if c.live and c.activa:
+                log("CUENTA REAL «{}»: activos {}, riesgo máx. {:g} $/operación, pérdida del día {:g} $, pérdida "
+                    "total {:g} $".format(c.nombre, ", ".join(c.live_cfg["simbolos"]), c.live_cfg["riesgo_max_usd"],
+                                          c.bloqueo_cfg["perdida_usd"], c.live_cfg["perdida_total_usd"]), "warn")
     else:
         log("{} v{} | {} bots | solo papel ({})".format(APP, VERSION, n, g.problema() or "sin cuentas"))
     acc = AC.Acceso(cfg.data_dir, cfg.sesion_horas, cfg.sesion_dias)
@@ -4207,7 +4521,7 @@ def check(cfg, log):
         with open("bots.json", encoding="utf-8") as f:
             for m in json.load(f):
                 c = ConfigStore(os.path.join("bots", m["id"])).current() if not m.get("archived") else None
-                if c and c["params"].get("ex_modo") == "sandbox":
+                if c and c["params"].get("ex_modo") in ("sandbox", "real"):
                     sandbox_bots.append((m.get("name"), c["params"]["symbol"], c["params"].get("ex_cuentas") or []))
     except (OSError, ValueError):
         pass
@@ -4280,7 +4594,7 @@ def check(cfg, log):
     print("[{}] Diferencia de reloj con el servidor: {:.1f} s".format("ok" if abs(st.offset_ms) < 5000 else "!!",
                                                                      st.offset_ms / 1000))
     try:
-        ws = _wsmod().create_connection(STREAM_URL, timeout=20)
+        ws = _wsmod().create_connection(STREAM_URL, timeout=20, header=_cabecera_datos())
         mk = markets.resolve(syms[0][0])
         ws.send(json.dumps({"op": "sub", "id": 1, "channel": "candles", "payload": {
             "symbols": [mk["coin"]], "providers": [mk["provider"]], "intervals": ["1m"], "historyLimit": 1}}))
@@ -4439,7 +4753,7 @@ def wizard(path):
 
     def ask(label, key, default):
         cur = old.get(key, str(default))
-        shown = cur[:8] + "…" + cur[-4:] if key == "FP_MFP_KEY" and len(cur) > 12 else cur
+        shown = cur[:8] + "…" + cur[-4:] if key in ("FP_MFP_KEY", "FP_DATA_KEY") and len(cur) > 12 else cur
         v = input("{} [{}]: ".format(label, shown)).strip()
         return v or cur
 
@@ -4460,12 +4774,20 @@ def wizard(path):
             print("Tiene que empezar por fp_test_.")
     if key and not os.path.exists(os.path.join(d if os.path.isabs(d) else os.path.join(HERE, d), CU.FILE)):
         print("¿Permitir que los bots en modo «sandbox» envíen órdenes a la cuenta sandbox? Cada bot sigue en papel")
-        print("hasta que lo actives en su configuración (Ejecución en sandbox → Modo).")
+        print("hasta que lo actives en su configuración (Ejecución en cuentas → Modo).")
         while True:
             exe = ask("Órdenes en sandbox (1 = sí, 0 = no)", "FP_EXEC", 0)
             if exe in ("0", "1"):
                 break
         acc = ask("ID de la cuenta sandbox (Intro = la primera activa)", "FP_MFP_ACCOUNT", "")
+    print("Precios de MyFundedPerps: desde el 1/12/2026 su stream de mercado exige una clave REAL (fp_live_; basta de")
+    print("solo lectura: MFP → Settings → API Keys → Live, Read only). Si dejas esto vacío, KaBor usa la clave de tu")
+    print("primera cuenta real dada de alta en el panel → Cuentas; sin ninguna, los bots no reciben precios.")
+    while True:
+        dkey = ask("Clave real para los precios (Intro = mantener / usar la de Cuentas)", "FP_DATA_KEY", "")
+        if not dkey or dkey.startswith("fp_live_"):
+            break
+        print("Tiene que empezar por fp_live_.")
     days = ask("Duración prevista de las pruebas en días", "FP_TEST_DAYS", 14)
     print("Conexión segura: con HTTPS el panel va cifrado (certificado autofirmado: el navegador avisará la primera")
     print("vez). Si entras con Tailscale o un proxy con HTTPS propio, déjalo en 0 y pon FP_WEB_PROXY_HTTPS=1.")
@@ -4497,11 +4819,13 @@ def wizard(path):
          "# token de API opcional para scripts (cabecera X-Token); el panel no lo usa",
          "FP_WEB_TOKEN={}".format(token)] + (["FP_WEB_CERT={}".format(old["FP_WEB_CERT"])] if old.get("FP_WEB_CERT") else []) + (
         ["FP_WEB_KEY={}".format(old["FP_WEB_KEY"])] if old.get("FP_WEB_KEY") else []) + ["",
-         "# --- MyFundedPerps (solo sandbox) ---",
+         "# --- MyFundedPerps ---",
          "# Desde la 6.3 las cuentas, sus claves y el envío de órdenes están en el panel → Cuentas (data/cuentas.json).",
          "# Estas tres solo se leen la primera vez, para crear la cuenta «Principal».",
          "FP_MFP_KEY={}".format(key), "FP_EXEC={}".format(exe), "FP_MFP_ACCOUNT={}".format(acc),
-         "FP_MFP_HOST={}".format(keep("FP_MFP_HOST", SANDBOX_HOST)), "",
+         "FP_MFP_HOST={}".format(keep("FP_MFP_HOST", SANDBOX_HOST)),
+         "# clave REAL (fp_live_, solo lectura) para el stream de precios; vacía = la de tu primera cuenta real",
+         "FP_DATA_KEY={}".format(dkey), "",
          "# --- Programa ---", "FP_TEST_DAYS={}".format(days), "FP_LOCAL_TZ={}".format(keep("FP_LOCAL_TZ", "Europe/Madrid")),
          "FP_DATA_DIR={}".format(keep("FP_DATA_DIR", "data")),
          "# velas en memoria por bot / velas máximas de un backtest / bots activos a la vez",
@@ -4510,6 +4834,10 @@ def wizard(path):
          "# segundos entre lecturas de la cuenta para el panel / espera máxima de cada petición a la API",
          "FP_ACCOUNT_POLL_S={}".format(keep("FP_ACCOUNT_POLL_S", 60)),
          "FP_HTTP_TIMEOUT_S={}".format(keep("FP_HTTP_TIMEOUT_S", 20))]
+    escritas = {x.split("=", 1)[0] for x in L if "=" in x and not x.startswith("#")}
+    otras = [k for k in old if k.startswith("FP_") and k not in escritas]   # FP_MCP_TOKEN y demás: no se pierden
+    if otras:
+        L += ["", "# --- Otros ---"] + ["{}={}".format(k, old[k]) for k in otras]
     atomic_write(path, "\n".join(L) + "\n")
     os.chmod(path, 0o600)
     print("\nGuardado en {}. Panel: {}://IP-DE-LA-RASPBERRY:{}/".format(path, "https" if https == "1" else "http", port))

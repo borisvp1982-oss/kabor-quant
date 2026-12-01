@@ -18,6 +18,14 @@ cuentas.py -- Cuentas de MyFundedPerps configurables desde el panel (v6.3).
     account_trader_lockout_active) y deja la cuenta bloqueada hasta la hora de desbloqueo que devuelve la API.
   * El día de la cuenta empieza a las 00:00 de Nueva York (como el daily loss de MyFundedPerps), con horario de verano.
 
+Cuentas reales (9.5): con una clave fp_live_ la cuenta va al host de producción y se marca como REAL. Para darla de
+alta hay que elegir su ID de MyFundedPerps y escribir la confirmación. Tiene sus barreras, que se comprueban antes de
+cada orden con la cuenta recién leída:
+  * solo los activos de su lista (p. ej. XAU) y nunca bots «Plan manual» (ni planes ni SMT/Claude llegan a ella),
+  * tope de riesgo y de nominal por operación: si un bot pide más, la orden no sale,
+  * pérdida del día: una orden cuyo stop la superaría no sale (y el bloqueo automático, siempre activo, para el día),
+  * pérdida total desde el saldo inicial de la cuenta: igual, y al llegar se cierran los bots y se bloquea.
+
 Se guarda en data/cuentas.json (permisos 600). Las claves nunca salen hacia el panel: solo sus últimos caracteres.
 """
 import json
@@ -28,6 +36,7 @@ import time
 from datetime import datetime, timedelta
 
 import ejecucion as E
+import planes as PL
 
 FILE = "cuentas.json"
 MAX_CUENTAS = 10
@@ -42,6 +51,12 @@ PAUSA_S = 3                 # entre peticiones de cierre/cancelación (el cortaf
 REINTENTO_MS = 60_000       # reintento de cancelar órdenes tras un bloqueo
 MAX_REINTENTOS = 10
 NY = "America/New_York"
+# 9.5: barreras de una cuenta real y la frase que hay que escribir para darla de alta
+LIVE_DEF = {"simbolos": ["XAU"], "riesgo_max_usd": 10.0, "nocional_max_usd": 5000.0, "perdida_total_usd": 200.0}
+BLOQUEO_LIVE = {"auto": True, "perdida_usd": 150.0, "duracion": "mañana", "cerrar": "bots", "estricto": True,
+                "medir": "cuenta"}
+CONFIRMAR_LIVE = "OPERAR EN REAL"
+SIN_LIVE = ("plan_manual",)       # estrategias que nunca operan en una cuenta real
 
 
 def now_ms():
@@ -74,7 +89,37 @@ def medianoche_ny(ms=None):
 
 
 def mascara(clave):
-    return "fp_test_…" + clave[-4:] if clave and len(clave) > 12 else ("…" if clave else "")
+    if not clave:
+        return ""
+    pre = "fp_live_" if clave.startswith("fp_live_") else "fp_test_"
+    return pre + "…" + clave[-4:] if len(clave) > 12 else "…"
+
+
+def validar_live(raw, base=None):
+    """Barreras de una cuenta real. Devuelve (config, errores)."""
+    c, errs = dict(LIVE_DEF), []
+    c.update(base or {})
+    raw = raw or {}
+    if "simbolos" in raw:
+        v = raw["simbolos"]
+        if isinstance(v, str):
+            v = re.split(r"[\s,;]+", v)
+        sims = []
+        for x in v or []:
+            x = str(x).strip().upper()
+            if x and re.match(r"^[A-Z0-9._:-]{1,30}$", x) and x not in sims:
+                sims.append(x)
+        if not sims:
+            errs.append("Cuenta real: indica al menos un activo permitido (p. ej. XAU)")
+        c["simbolos"] = sims[:20]
+    for k, lo, hi, nombre in (("riesgo_max_usd", 0.5, 1e6, "Riesgo máximo por operación"),
+                              ("nocional_max_usd", 10, 1e8, "Nominal máximo por operación"),
+                              ("perdida_total_usd", 1, 1e8, "Pérdida total")):
+        if k in raw:
+            v = _num(raw, k, lo, hi, errs, nombre)
+            if v is not None:
+                c[k] = v
+    return c, errs
 
 
 def _num(raw, k, lo, hi, errs, nombre, entero=False):
@@ -146,6 +191,7 @@ class Cuenta:
         self.activa = bool(d.get("activa", True))
         self.mult = float(d.get("mult", 1.0) or 1.0)
         self.bloqueo_cfg, _ = validar_bloqueo(d.get("bloqueo"))
+        self.live_cfg, _ = validar_live(d.get("live"))
         self.creada = d.get("creada") or now_ms()
         s = estado or {}
         self.bloqueo = s.get("bloqueo")          # {"desde","hasta","motivo","origen","estricto"} o None
@@ -162,8 +208,16 @@ class Cuenta:
 
     # ---------- disco ----------
     def dump(self):
-        return {"id": self.id, "nombre": self.nombre, "clave": self.clave, "cuenta_mfp": self.cuenta_mfp,
-                "activa": self.activa, "mult": self.mult, "bloqueo": self.bloqueo_cfg, "creada": self.creada}
+        d = {"id": self.id, "nombre": self.nombre, "clave": self.clave, "cuenta_mfp": self.cuenta_mfp,
+             "activa": self.activa, "mult": self.mult, "bloqueo": self.bloqueo_cfg, "creada": self.creada}
+        if self.live:
+            d["live"] = self.live_cfg
+        return d
+
+    @property
+    def live(self):
+        """Cuenta real (clave fp_live_)."""
+        return E.es_live(self.clave)
 
     def estado(self):
         return {"bloqueo": self.bloqueo, "dia": self.dia, "account_id": self.account_id, "ultimo": self.ultimo,
@@ -176,9 +230,10 @@ class Cuenta:
             self.err = "falta la clave de API"
             return
         try:
-            self.trader = E.MFPTrading(self.g.host, self.clave, self.g.timeout, "kcbot-pi/" + self.g.version)
+            host = E.host_de(self.clave, self.g.host)      # 9.5: cada clave a su host (real o sandbox)
+            self.trader = E.MFPTrading(host, self.clave, self.g.timeout, "kcbot-pi/" + self.g.version)
             # 9.4: el stream de la cuenta (uno por clave) da posiciones y órdenes sin consultar la API
-            self.trader.stream = E.stream_para(self.clave, self.g.host, "kcbot-pi/" + self.g.version)
+            self.trader.stream = E.stream_para(self.clave, host, "kcbot-pi/" + self.g.version)
         except ValueError as e:
             self.err = str(e)
 
@@ -195,6 +250,8 @@ class Cuenta:
             if self.cuenta_mfp:
                 a = self.trader.account(self.cuenta_mfp)
                 acc = a.get("id") or self.cuenta_mfp
+            elif self.live:
+                raise RuntimeError("una cuenta real necesita su ID de MyFundedPerps (Editar → Cuenta de MyFundedPerps)")
             else:
                 act = [a for a in self.trader.accounts() if a.get("status") == "active"]
                 if not act:
@@ -290,6 +347,56 @@ class Cuenta:
                 out["dll_queda"] = round(float(room), 2)
         return out
 
+    # ---------- barreras de una cuenta real (9.5) ----------
+    def permite_bot(self, P):
+        """(ok, motivo): ¿puede este bot operar en la cuenta? En sandbox, siempre."""
+        if not self.live:
+            return True, ""
+        estr = [P.get("estrategia")] + list(P.get("combinar") or [])
+        if any(x in SIN_LIVE for x in estr):
+            return False, "cuenta real: los bots «Plan manual» (planes y SMT) no pueden operar en ella"
+        sim = P.get("symbol")
+        if not any(PL.mismo_simbolo(sim, x) for x in self.live_cfg["simbolos"]):
+            return False, "cuenta real: {} no está entre sus activos permitidos ({})".format(
+                sim, ", ".join(self.live_cfg["simbolos"]))
+        return True, ""
+
+    def revisar_orden(self, riesgo_pedido, riesgo, nocional, a):
+        """(ok, motivo) antes de enviar una orden a la cuenta real, con la cuenta recién leída (a).
+
+        riesgo_pedido: lo que pide el bot; riesgo: el de la orden ya redondeada (contratos × distancia al stop)."""
+        L = self.live_cfg
+        if riesgo_pedido > L["riesgo_max_usd"] * 1.0001 or riesgo > L["riesgo_max_usd"] * 1.0001:
+            return False, "cuenta real: la orden arriesga {:.2f} $ y el máximo por operación es {:g} $".format(
+                max(riesgo_pedido, riesgo), L["riesgo_max_usd"])
+        if nocional > L["nocional_max_usd"]:
+            return False, "cuenta real: nominal de {:.0f} $, por encima del máximo de {:g} $".format(
+                nocional, L["nocional_max_usd"])
+        r = (a or {}).get("risk") or {}
+        eq = r.get("equity") if r.get("equity") is not None else (a or {}).get("balance")
+        ini = (a or {}).get("starting_balance")
+        if eq is None or ini is None:
+            return False, "cuenta real: no se ha podido leer el saldo de la cuenta"
+        eq, ini = float(eq), float(ini)
+        if eq - riesgo < ini - L["perdida_total_usd"]:
+            return False, "cuenta real: con un stop, la pérdida total pasaría de {:g} $ (ahora {:+.2f} $)".format(
+                L["perdida_total_usd"], eq - ini)
+        lim = self.bloqueo_cfg.get("perdida_usd") or 0
+        base = (self.dia or {}).get("base") if (self.dia or {}).get("key") == dia_ny() else None
+        if lim and base is not None and (eq - float(base)) - riesgo < -lim:
+            return False, "cuenta real: con un stop, la pérdida de hoy pasaría de {:g} $ (ahora {:+.2f} $)".format(
+                lim, eq - float(base))
+        return True, ""
+
+    def perdida_total(self):
+        """Resultado desde el saldo inicial de la cuenta (equity − inicial), con la última lectura."""
+        a = self.snap or {}
+        r = a.get("risk") or {}
+        eq = r.get("equity") if r.get("equity") is not None else a.get("balance")
+        if eq is None or a.get("starting_balance") is None:
+            return None
+        return round(float(eq) - float(a["starting_balance"]), 2)
+
     def public(self, bots):
         v = self.valores()
         b, _ = self.bloqueada()
@@ -305,7 +412,9 @@ class Cuenta:
                            "dd_queda": r.get("max_drawdown_room")} if a else None,
                 "dia": v, "bloqueo": self.bloqueo if b else None, "bloqueo_texto": self.texto_hasta() if b else "",
                 "ultimo_bloqueo": self.ultimo, "ordenes_pendientes": bool(self.pend), "bots": bots,
-                "api": E.estado_clave(self.clave) if self.clave else None}
+                "api": E.estado_clave(self.clave) if self.clave else None, "live": self.live,
+                "live_cfg": dict(self.live_cfg) if self.live else None,
+                "total": self.perdida_total() if self.live else None}
 
 
 # ============================ el gestor ============================
@@ -387,16 +496,22 @@ class Gestor:
 
     def por_defecto(self):
         """La que se usa si un bot en modo sandbox de antes de la 6.3 no tiene cuentas elegidas."""
-        ls = self.lista()
+        ls = [c for c in self.lista() if not c.live]     # 9.5: una cuenta real nunca es la de por defecto
         return ls[0].id if ls else None
 
     def para_bot(self, P):
-        """Cuentas en las que debe operar un bot con estos ajustes."""
-        if P.get("ex_modo") != "sandbox":
+        """Cuentas en las que debe operar un bot con estos ajustes.
+
+        9.5: en modo «sandbox» nunca una cuenta real; en modo «real», las elegidas (reales y, si quieres comparar,
+        sandbox), sin cuenta por defecto."""
+        modo = P.get("ex_modo")
+        if modo not in ("sandbox", "real"):
             return []
         ids = [i for i in (P.get("ex_cuentas") or []) if i in self.cuentas]
-        if not ids and not P.get("ex_cuentas") and self.por_defecto():
-            ids = [self.por_defecto()]
+        if modo == "sandbox":
+            ids = [i for i in ids if not self.cuentas[i].live]
+            if not ids and not P.get("ex_cuentas") and self.por_defecto():
+                ids = [self.por_defecto()]
         return ids
 
     def duplicada(self, cta, acc):
@@ -466,14 +581,24 @@ class Gestor:
             if not clave:
                 clave = cur.clave if cur else ""
             if not clave:
-                errs.append("Pega la clave de API (fp_test_…)")
-            elif not clave.startswith("fp_test_"):
-                errs.append("La clave tiene que ser de sandbox (fp_test_). Por seguridad no se aceptan claves fp_live_.")
-            elif not re.match(r"^fp_test_[A-Za-z0-9_\-]{8,200}$", clave):
-                errs.append("La clave no tiene el formato de una clave de MyFundedPerps")
+                errs.append("Pega la clave de API (fp_test_… o fp_live_…)")
+            elif not re.match(r"^fp_(test|live)_[A-Za-z0-9_\-]{8,200}$", clave):
+                errs.append("La clave no tiene el formato de una clave de MyFundedPerps (fp_test_… o fp_live_…)")
+            live = E.es_live(clave)
             mfp = str(raw.get("cuenta_mfp", cur.cuenta_mfp if cur else "") or "").strip()
             if not MFP_ID_RE.match(mfp):
                 errs.append("ID de cuenta de MyFundedPerps no válido")
+            live_cfg = None
+            if live:
+                # 9.5: cuenta real. Su ID explícito, la confirmación escrita y sus barreras.
+                if not mfp:
+                    errs.append("Cuenta real: elige su cuenta de MyFundedPerps (Buscar las cuentas de esta clave)")
+                if (not cur or not cur.live or clave != cur.clave or mfp != cur.cuenta_mfp) and \
+                        str(raw.get("confirmacion") or "").strip().upper() != CONFIRMAR_LIVE:
+                    errs.append("Cuenta real: escribe «{}» para confirmar que esta cuenta opera con dinero de la "
+                                "evaluación o fondeada".format(CONFIRMAR_LIVE))
+                live_cfg, e3 = validar_live(raw.get("live"), cur.live_cfg if cur and cur.live else None)
+                errs += e3
             for c in self.lista():
                 if c is cur:
                     continue
@@ -489,8 +614,13 @@ class Gestor:
             except (TypeError, ValueError):
                 errs.append("Multiplicador de riesgo: entre 0,1 y 5")
                 mult = 1.0
-            blq, e2 = validar_bloqueo(raw.get("bloqueo"), cur.bloqueo_cfg if cur else None)
+            base_blq = cur.bloqueo_cfg if cur else None
+            if live and not (cur and cur.live):
+                base_blq = dict(BLOQUEO_DEF, **BLOQUEO_LIVE)      # una cuenta real nace con el bloqueo del día
+            blq, e2 = validar_bloqueo(raw.get("bloqueo"), base_blq)
             errs += e2
+            if live and not (blq["auto"] and blq["perdida_usd"] > 0):
+                errs.append("Cuenta real: el bloqueo automático con una pérdida del día (en $) es obligatorio")
             if errs:
                 return None, errs
             activa = bool(raw.get("activa", cur.activa if cur else True))
@@ -500,6 +630,8 @@ class Gestor:
                     return None, ["Hay bots con posiciones abiertas en esta cuenta: ciérralas antes de cambiar "
                                   "la clave o la cuenta de MyFundedPerps"]
                 cur.nombre, cur.mult, cur.bloqueo_cfg, cur.activa = nombre, mult, blq, activa
+                if live_cfg:
+                    cur.live_cfg = live_cfg
                 if cambia_conexion:
                     cur.clave, cur.cuenta_mfp = clave, mfp
                     cur.account_id, cur.snap, cur.pol, cur.next_resolve = None, None, None, 0
@@ -510,11 +642,21 @@ class Gestor:
                 while "c{}".format(n) in self.cuentas:
                     n += 1
                 c = Cuenta(self, {"id": "c{}".format(n), "nombre": nombre, "clave": clave, "cuenta_mfp": mfp,
-                                  "activa": activa, "mult": mult, "bloqueo": blq, "creada": now_ms()})
+                                  "activa": activa, "mult": mult, "bloqueo": blq, "creada": now_ms(),
+                                  "live": live_cfg})
                 self.cuentas[c.id] = c
                 self.orden.append(c.id)
             self.guardar()
-        self.hub.log("Cuenta «{}» guardada ({}).".format(c.nombre, mascara(c.clave)))
+        self.hub.log("Cuenta «{}» guardada ({}){}.".format(c.nombre, mascara(c.clave), " · CUENTA REAL: activos {}, "
+                     "riesgo máx. {:g} $, pérdida del día {:g} $, pérdida total {:g} $".format(
+                         ", ".join(c.live_cfg["simbolos"]), c.live_cfg["riesgo_max_usd"],
+                         c.bloqueo_cfg["perdida_usd"], c.live_cfg["perdida_total_usd"]) if c.live else ""),
+                     "warn" if c.live else "info")
+        if c.live:
+            self._avisar("limites", "💶 <b>Cuenta real «{}» guardada</b>\nActivos: {} · riesgo máx. {:g} $ por operación"
+                         "\nPérdida del día {:g} $ · pérdida total {:g} $".format(
+                             _esc(c.nombre), _esc(", ".join(c.live_cfg["simbolos"])), c.live_cfg["riesgo_max_usd"],
+                             c.bloqueo_cfg["perdida_usd"], c.live_cfg["perdida_total_usd"]))
         threading.Thread(target=self.leer, args=(c,), daemon=True).start()
         return c, []
 
@@ -537,9 +679,9 @@ class Gestor:
         if not clave and cid and cid in self.cuentas:
             clave = self.cuentas[cid].clave
         clave = (clave or "").strip()
-        if not clave.startswith("fp_test_"):
-            raise ValueError("Pega una clave de sandbox (fp_test_…)")
-        tr = E.MFPTrading(self.host, clave, self.timeout, "kcbot-pi/" + self.version)
+        if not (clave.startswith("fp_test_") or clave.startswith("fp_live_")):
+            raise ValueError("Pega una clave de MyFundedPerps (fp_test_… o fp_live_…)")
+        tr = E.MFPTrading(E.host_de(clave, self.host), clave, self.timeout, "kcbot-pi/" + self.version)
         try:
             accs = tr.accounts()
         except E.ExecError as e:
@@ -834,6 +976,14 @@ class Gestor:
 
     def _revisar(self, c):
         cfg = c.bloqueo_cfg
+        if c.live and not c.bloqueada()[0]:
+            tot = c.perdida_total()
+            lim = c.live_cfg["perdida_total_usd"]
+            if tot is not None and tot <= -lim:      # 9.5: sin fecha de fin; para seguir, sube el límite
+                self.bloquear(c.id, "Límite de la cuenta real: pérdida total de {:+.2f} $ (límite {:g} $). Para "
+                              "seguir, sube «Pérdida total» en la cuenta y desbloquéala".format(tot, lim),
+                              hasta=None, origen="auto", cerrar="bots", estricto=False)
+                return
         if not cfg["auto"] or (c.dia or {}).get("ignorar"):
             return
         if c.bloqueada()[0]:

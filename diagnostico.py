@@ -98,7 +98,7 @@ def general(cfg):
             except OSError:
                 pass
     p(INFO, "Carpeta data: {:.0f} MB".format(tam / 1e6))
-    p(INFO, "Ejecución en sandbox (FP_EXEC): {}".format("ACTIVADA" if cfg.exec else "desactivada (todo en papel)"))
+    p(INFO, "Envío de órdenes (FP_EXEC): {}".format("ACTIVADA" if cfg.exec else "desactivada (todo en papel)"))
 
     rg = leer_json("riesgo_global.json", {}) or {}
     c, g = rg.get("config") or {}, rg.get("guard")

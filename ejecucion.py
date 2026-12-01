@@ -19,8 +19,10 @@ Todo se anota en ejecuciones.csv (una fila por operación real, con la cuenta) y
 Desde la 6.3 un bot puede operar en varias cuentas a la vez (cuentas.py): hay un Ejecutor por cuenta y
 Ejecuciones los agrupa. Cada cuenta lleva su clave, su tamaño (con su multiplicador de riesgo) y su bloqueo.
 
-Solo sandbox: el cliente rechaza cualquier host que no sea el de sandbox (o localhost, para pruebas) y cualquier
-clave que no empiece por fp_test_. Referencia de la API: https://docs.myfundedperpetuals.com
+Sandbox y, desde la 9.5, cuentas reales: cada clave va solo a su host. fp_test_ → sandbox; fp_live_ → el host de
+producción (developers). Cualquier otra combinación se rechaza. Las cuentas reales tienen además sus barreras propias
+(cuentas.py): activos permitidos, tope de riesgo y de nominal por operación, sin planes manuales, pérdida del día y
+pérdida total. Referencia de la API: https://docs.myfundedperpetuals.com
 """
 import json
 import math
@@ -36,6 +38,8 @@ from collections import OrderedDict, deque
 from http.client import HTTPException
 
 SANDBOX_HOST = "https://sandbox.myfundedperpetuals.com"
+LIVE_HOST = "https://developers.myfundedperpetuals.com"     # cuentas reales (claves fp_live_), desde la 9.5
+LIVE_PRUEBAS = None      # solo pruebas en local: http://127.0.0.1:PUERTO hace de host real
 EXEC_COLS = ["n", "bot", "simbolo", "mercado", "lado", "senal_utc", "apertura_utc", "cierre_utc", "orden_entrada",
              "posicion", "tamano", "apalancamiento", "entrada_modelo", "entrada_real", "sl_inicial", "tp_inicial",
              "salida_real", "riesgo_usd", "pnl_usd", "R_real", "comisiones", "funding", "motivo", "notas", "cuenta",
@@ -122,16 +126,75 @@ def lockout_expira(err):
         return None
 
 
-def host_permitido(host):
-    u = urllib.parse.urlparse(host or "")
-    return host.rstrip("/") == SANDBOX_HOST or u.hostname in ("localhost", "127.0.0.1")
+PENDIENTE = "resultado pendiente de MyFundedPerps"
+
+
+def _seg(v):
+    """Una hora de MyFundedPerps (ms o s) en segundos."""
+    v = float(v)
+    return v / 1000 if v > 1e11 else v
+
+
+def _cerrada_parecida(cerradas, fila):
+    """De una lista de posiciones cerradas, la del mismo mercado y lado abierta a ±5 min de la apertura anotada
+    (la hora de apertura es la fiable: la de cierre puede ser la de cuando KaBor notó el cierre) o, si no, cerrada
+    a ±5 min del cierre anotado."""
+    import calendar
+    lado = "long" if fila.get("lado") == "LONG" else "short"
+    mismas = [p for p in cerradas if p.get("market_id") == fila.get("mercado") and p.get("side") == lado]
+    for campo, col in (("opened_at", "apertura_utc"), ("closed_at", "cierre_utc")):
+        try:
+            t = calendar.timegm(time.strptime(fila.get(col) or "", "%Y-%m-%d %H:%M"))
+        except ValueError:
+            continue
+        ok = [p for p in mismas if p.get(campo) and abs(_seg(p[campo]) - t) <= 300]
+        if ok:
+            return min(ok, key=lambda p: abs(_seg(p[campo]) - t))
+    return None
+
+
+def resultado_neto(pos):
+    """Resultado neto de una posición cerrada de MyFundedPerps: realized_pnl (antes de comisiones) − fees + funding.
+    None si la posición no trae realized_pnl."""
+    if not pos or pos.get("realized_pnl") in (None, ""):
+        return None
+    neto = float(pos["realized_pnl"])
+    if pos.get("fees") not in (None, ""):
+        neto -= abs(float(pos["fees"]))
+    if pos.get("funding") not in (None, ""):
+        neto += float(pos["funding"])
+    return neto
+
+
+def es_live(key):
+    return str(key or "").startswith("fp_live_")
+
+
+def _local(host):
+    return urllib.parse.urlparse(host or "").hostname in ("localhost", "127.0.0.1")
+
+
+def host_permitido(host, key=None):
+    """Cada clave, solo a su host: fp_test_ al sandbox y fp_live_ al de producción (o localhost en las pruebas)."""
+    h = (host or "").rstrip("/")
+    if es_live(key):
+        return h == LIVE_HOST or bool(LIVE_PRUEBAS and h == LIVE_PRUEBAS.rstrip("/"))
+    return h == SANDBOX_HOST or _local(h)
+
+
+def host_de(key, sandbox_host=SANDBOX_HOST):
+    """Host que corresponde a una clave."""
+    if es_live(key):
+        return (LIVE_PRUEBAS or LIVE_HOST).rstrip("/")
+    return (sandbox_host or SANDBOX_HOST).rstrip("/")
 
 
 # ============================ límite de lecturas por clave (desde la 9.4) ============================
 # MyFundedPerps limita las GET a /v1/* por clave: 30 por minuto con claves de sandbox (las órdenes, cierres y
 # cambios de stop no cuentan). KaBor se queda por debajo con su propio límite, deja sitio a lo de operar, respeta
 # el Retry-After de un 429 y anota el aviso X-RateLimit-Warning del periodo de gracia.
-GET_LIMITE_MFP = 30
+GET_LIMITE_MFP = 30                   # claves de sandbox (fp_test_)
+GET_LIMITE_LIVE = 60                  # claves reales (fp_live_): KaBor se queda en el mismo tope, con más margen
 GET_TOPE = {"alta": 24, "baja": 14}   # «baja»: lecturas del panel y la lectura periódica de las cuentas
 _PRIORIDAD = threading.local()
 
@@ -148,8 +211,9 @@ class prioridad_baja:
 
 
 class Limitador:
-    def __init__(self, fin):
+    def __init__(self, fin, limite_mfp=GET_LIMITE_MFP):
         self.fin = fin                      # últimos 4 caracteres de la clave, para los registros
+        self.limite_mfp = limite_mfp
         self.t = deque()                    # GET del último minuto
         self.lock = threading.Lock()
         self.hasta = 0.0                    # MFP pidió esperar (429) hasta esta hora
@@ -216,7 +280,7 @@ class Limitador:
             self._purgar(now)
             hora = [c for m, c in self.picos if now - m * 60 <= 3600]
             return {"minuto": len(self.t), "max_hora": max(hora) if hora else 0,
-                    "max_dia": max((c for m, c in self.picos), default=0), "limite_mfp": GET_LIMITE_MFP,
+                    "max_dia": max((c for m, c in self.picos), default=0), "limite_mfp": self.limite_mfp,
                     "tope": GET_TOPE["alta"], "avisos_dia": len(self.avisos), "r429_dia": len(self.r429),
                     "esperas_dia": len(self.esperas), "frenado_hasta": int(self.hasta * 1000) if self.hasta > now else None,
                     "ultimo_aviso": self.ultimo_aviso, "total": self.total}
@@ -230,7 +294,7 @@ AL_AVISO = None        # función(fin de clave, texto) que pone el gestor de cue
 def limitador(key):
     with _LIM_LOCK:
         if key not in _LIMITADORES:
-            _LIMITADORES[key] = Limitador(str(key)[-4:])
+            _LIMITADORES[key] = Limitador(str(key)[-4:], GET_LIMITE_LIVE if es_live(key) else GET_LIMITE_MFP)
         return _LIMITADORES[key]
 
 
@@ -247,16 +311,25 @@ def _avisar(lim, texto):
 # posiciones y saldo. Con él, KaBor ya no consulta por REST la posición en cada vela, el estado de una orden hasta
 # que se llena ni las órdenes de salida. Si el stream no está al día, se usa la API REST como antes.
 STREAM_SANDBOX = "wss://account-stream.myfundedperpetuals.com/v1/sandbox/stream"
+STREAM_LIVE = "wss://account-stream.myfundedperpetuals.com/v1/stream"      # cuentas reales (9.5)
 STREAM_PRUEBAS = None    # solo pruebas en local: ws://127.0.0.1:PUERTO/v1/sandbox/stream
+STREAM_PRUEBAS_LIVE = None   # solo pruebas en local: ws://127.0.0.1:PUERTO/v1/stream
 NO = object()            # el stream no puede responder: hay que preguntar a la API
 TERMINALES = {"filled", "canceled", "cancelled", "rejected", "expired"}
 VIVAS = ("filled", "cancelled", "canceled", "rejected", "expired")
 
 
-def url_stream(host):
-    if (host or "").rstrip("/") == SANDBOX_HOST:
+def url_stream(host, key=None):
+    h = (host or "").rstrip("/")
+    if es_live(key):
+        if h == LIVE_HOST:
+            return STREAM_LIVE
+        if LIVE_PRUEBAS and h == LIVE_PRUEBAS.rstrip("/"):
+            return STREAM_PRUEBAS_LIVE
+        return None
+    if h == SANDBOX_HOST:
         return STREAM_SANDBOX
-    if STREAM_PRUEBAS and urllib.parse.urlparse(host or "").hostname in ("localhost", "127.0.0.1"):
+    if STREAM_PRUEBAS and _local(h):
         return STREAM_PRUEBAS
     return None
 
@@ -362,7 +435,7 @@ class StreamCuenta:
     # ---------- conexión ----------
     def _bucle(self):
         try:
-            import websocket
+            import ws_compat as websocket
         except ImportError:
             self.estado, self.err = "sin websocket-client", "falta el paquete websocket-client"
             return
@@ -416,7 +489,7 @@ class StreamCuenta:
             espera = min(espera * 2, 60)
 
     def _leer(self):
-        import websocket
+        import ws_compat as websocket
         ping_t, n = time.time(), 0
         while not self.parar:
             if time.time() - self.ultimo > self.SILENCIO:
@@ -555,7 +628,7 @@ _STREAMS = {}
 
 def stream_para(key, host, ua="kcbot-pi"):
     """El stream de una clave (uno por clave, aunque varias cuentas la compartan). None si no hay stream."""
-    url = url_stream(host)
+    url = url_stream(host, key)
     if not url or not key:
         return None
     with _LIM_LOCK:
@@ -578,14 +651,19 @@ def estado_clave(key):
 
 
 class MFPTrading:
-    """Cliente REST de la cuenta sandbox con escritura (órdenes, cierres y stops). Desde la 9.4 lee del stream de
-    la cuenta lo que puede (posiciones, órdenes) y pasa sus GET por el límite de la clave."""
+    """Cliente REST de una cuenta con escritura (órdenes, cierres y stops). Desde la 9.4 lee del stream de la cuenta
+    lo que puede (posiciones, órdenes) y pasa sus GET por el límite de la clave. Desde la 9.5 también cuentas reales:
+    con una clave fp_live_ solo habla con el host de producción."""
 
     def __init__(self, host, key, timeout=20, user_agent="kcbot-pi"):
-        if not host_permitido(host):
-            raise ValueError("Solo se puede operar en el sandbox ({}), no en {}".format(SANDBOX_HOST, host))
-        if not str(key).startswith("fp_test_"):
-            raise ValueError("Para operar hace falta una clave de sandbox (fp_test_)")
+        key = str(key or "")
+        if not (key.startswith("fp_test_") or key.startswith("fp_live_")):
+            raise ValueError("La clave tiene que ser de MyFundedPerps (fp_test_ para sandbox o fp_live_ para real)")
+        if not host_permitido(host, key):
+            raise ValueError("Una clave {} solo puede ir a {}, no a {}".format(
+                "real (fp_live_)" if es_live(key) else "de sandbox (fp_test_)", LIVE_HOST if es_live(key) else SANDBOX_HOST,
+                host))
+        self.live = es_live(key)
         self.host, self.key, self.timeout, self.ua = host.rstrip("/"), key, timeout, user_agent
         self.lim = limitador(key)
         self.stream = None          # StreamCuenta, si la cuenta lo usa (lo pone cuentas.Cuenta)
@@ -713,6 +791,10 @@ class MFPTrading:
         res = self.data(self.get("/v1/positions", account_id=acc, status="closed", limit=50)) or []
         return next((p for p in res if p.get("id") == position_id), None)
 
+    def posicion(self, position_id):
+        """Una posición por su id (REST). Cerrada, trae realized_pnl, fees, funding y exit_price."""
+        return self.data(self.get("/v1/positions/" + str(position_id)))
+
     def _working(self, acc):
         s = self._st()
         if s:
@@ -824,7 +906,7 @@ class Ejecutor:
 
     def configurado(self):
         """El bot quiere operar en esta cuenta (si se quitó de sus cuentas, solo gestiona lo que tenga abierto)."""
-        return self.e.P.get("ex_modo") == "sandbox" and (self.grupo is None or self.cid in self.grupo.deseadas())
+        return self.e.P.get("ex_modo") in ("sandbox", "real") and (self.grupo is None or self.cid in self.grupo.deseadas())
 
     def listo(self):
         c = self.cta
@@ -850,7 +932,42 @@ class Ejecutor:
                 "activo": self.activo(), "motivo_inactivo": why, "cuenta": c.account_id if c else None,
                 "bloqueada": blq, "bloqueo_motivo": bmot, "bloqueo_texto": c.texto_hasta() if blq else "",
                 "posicion": self.pos, "operaciones": self.n, "ultimo_error": self.last_error,
-                "ultima_accion": self.last_action}
+                "ultima_accion": self.last_action, "real": self.resultados(), "live": bool(getattr(c, "live", False))}
+
+    def resultados(self):
+        """9.5.3: resultado real de esta cuenta en la etapa actual del bot, de ejecuciones.csv (pnl de MFP)."""
+        path = self.e.p("ejecuciones.csv")
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        desde = int(((getattr(self.e, "meta", None) or {}).get("etapa") or {}).get("desde") or 0)
+        clave = (st.st_mtime, st.st_size, desde)
+        if getattr(self, "_res_clave", None) == clave:
+            return self._res
+        import csv as _csv
+        corte = time.strftime("%Y-%m-%d %H:%M", time.gmtime(desde / 1000)) if desde else ""
+        hoy = time.strftime("%Y-%m-%d", time.gmtime())
+        res = {"ops": 0, "usd": 0.0, "r": 0.0, "hoy_usd": 0.0, "ultima": None}
+        try:
+            with open(path, encoding="utf-8") as f:
+                for row in _csv.DictReader(f):
+                    if row.get("cuenta_id") != self.cid or (row.get("cierre_utc") or "") < corte:
+                        continue
+                    pnl, r = float(row.get("pnl_usd") or 0), float(row.get("R_real") or 0)
+                    res["ops"] += 1
+                    res["usd"] += pnl
+                    res["r"] += r
+                    if (row.get("cierre_utc") or "").startswith(hoy):
+                        res["hoy_usd"] += pnl
+                    res["ultima"] = {"usd": round(pnl, 2), "r": round(r, 2), "cierre_utc": row.get("cierre_utc"),
+                                     "lado": row.get("lado")}
+        except (OSError, ValueError):
+            return None
+        for k in ("usd", "r", "hoy_usd"):
+            res[k] = round(res[k], 2)
+        self._res_clave, self._res = clave, res
+        return res
 
     def _log(self, msg, level="info", t=None, kind="ejecucion", **ev):
         self.e.log("[{}] ".format(self.cname) + msg, level)
@@ -961,6 +1078,10 @@ class Ejecutor:
             self.e.notify("ejecucion", "🔒 <b>{}</b> · señal {} sin orden en «{}»\nCuenta bloqueada {}.".format(
                 self._esc(e.name), S, self._esc(self.cname), self._esc(self.cta.texto_hasta())))
             return
+        ok, why = self.cta.permite_bot(e.P) if hasattr(self.cta, "permite_bot") else (True, "")  # 9.5: en una cuenta real, solo lo que permite la cuenta
+        if not ok:
+            self._sin_orden(t, S, why)
+            return
         try:
             self._abrir(t, side, cl, sl, tp_fixed)
         except ExecError as err:
@@ -1024,6 +1145,11 @@ class Ejecutor:
             qty = min(cap) / mid
         size = round_step(qty, step, dec)
         notional = size * mid
+        if getattr(self.cta, "live", False):   # 9.5: barreras de la cuenta real, con la cuenta recién leída
+            ok, why = self.cta.revisar_orden(risk, size * dist, notional, a)
+            if not ok:
+                self._sin_orden(t, S, why)
+                return
         if size < float(m.get("min_size") or 0) or notional < float(m.get("min_notional") or 0):
             self._log("Señal {} sin orden: el tamaño ({}) no llega al mínimo del mercado.".format(S, size), "warn", t)
             return
@@ -1056,6 +1182,17 @@ class Ejecutor:
             return
         fill = float(order.get("fill_price") or mid)
         rp = tr.position(acc, mk["market_id"])
+        for _ in range(3):          # 9.5.7: en la cuenta real la posición puede tardar en aparecer en el stream
+            if rp:
+                break
+            time.sleep(1)
+            rp = tr.position(acc, mk["market_id"])
+        if not rp:
+            try:
+                rp = next((x for x in (tr.data(tr.get("/v1/positions", account_id=acc)) or [])
+                           if x.get("market_id") == mk["market_id"]), None)
+            except Exception:
+                rp = None
         self.n += 1
         self.pos = {"id": rp["id"] if rp else None, "order_id": order["id"], "client_id": cid, "side": side,
                     "size": float(rp["size"]) if rp else float(order.get("size") or size), "entry": fill,
@@ -1066,10 +1203,14 @@ class Ejecutor:
         self.last_action = {"t": int(time.time() * 1000), "msg": "{} abierto a {:.6g}".format(S, fill)}
         self._log("{} abierto: {} a {:.6g} (posición {}).".format(S, size, fill, self.pos["id"]), "warn", t,
                   kind="apertura_real", side=S, price=fill, sl=sl, tp=tp if tp is not None else "")
-        self.e.notify("ejecucion", "{} <b>{} abierto en «{}»</b> · {}\n{} {} a {}\nSL {}{}\nRiesgo {:.0f} $".format(
-            "🟢" if side == 1 else "🔴", S, self._esc(self.cname), self._esc(e.name), size, self._esc(mk["market_id"]),
-            self._fmt(fill), self._fmt(sl), " · TP " + self._fmt(tp) if tp is not None else " · TP dinámico",
-            self.pos["risk_usd"]))
+        desl = (fill - mid) * side              # >0: peor que el precio de referencia
+        self.pos["slip"] = round(desl, 8)
+        self.e.notify("ejecucion", "{}{} <b>{} abierto en «{}»</b> · {}\n{} {} a {}\nSL {}{}\nRiesgo {:.2f} ${}".format(
+            "💶 <b>REAL</b> · " if getattr(self.cta, "live", False) else "", "🟢" if side == 1 else "🔴", S, self._esc(self.cname),
+            self._esc(e.name), size, self._esc(mk["market_id"]), self._fmt(fill), self._fmt(sl),
+            " · TP " + self._fmt(tp) if tp is not None else " · TP dinámico", self.pos["risk_usd"],
+            "\nDeslizamiento {:+.6g} ({:+.1f} pb, {:+.2f} $) frente a {}".format(
+                desl, desl / mid * 1e4, desl * size, self._fmt(mid)) if getattr(self.cta, "live", False) else ""))
         try:
             self.hub.cuentas.contar_apertura(self.cid)
         except Exception as err:
@@ -1079,10 +1220,21 @@ class Ejecutor:
     def _fmt(v):
         return "{:.6g}".format(v) if v is not None else "–"
 
+    def _sin_orden(self, t, S, why):
+        """Una barrera de la cuenta impide la orden: al registro y a Telegram."""
+        self._log("Señal {} sin orden: {}.".format(S, why), "warn", t, kind="ejecucion_bloqueada")
+        self.e.notify("ejecucion", "⛔ <b>{}</b> · señal {} sin orden en «{}»\n{}".format(
+            self._esc(self.e.name), S, self._esc(self.cname), self._esc(why)))
+
     # ---------- después de cada vela ----------
     def after_candle(self, evs, t):
         """Se llama tras procesar cada vela cerrada, con los eventos del modelo."""
         if not self.pos:
+            # 9.5.6: sin posición, cada 10 min se concilian los cierres que quedaron sin resultado (al arrancar la
+            # cuenta puede no estar lista todavía)
+            if self.listo() and time.time() - getattr(self, "_t_conciliar", 0) > 600:
+                self._t_conciliar = time.time()
+                threading.Thread(target=self._conciliar_seguro, daemon=True, name="conciliar").start()
             return
         c = self.cta
         if not (c and c.trader and (c.account_id or c.resolver())):
@@ -1091,6 +1243,14 @@ class Ejecutor:
             return              # órdenes desactivadas: no se toca la cuenta (sigue con su SL/TP)
         if (c.bloqueo or {}).get("origen") == "web" and c.bloqueada()[0]:
             return              # Trader Lockout de la web: MFP no deja tocar nada; la posición sigue con su SL/TP
+        if not self.pos.get("id"):     # 9.5.7: la posición se abrió sin su id: se busca ahora
+            try:
+                rp = self.tr.position(self.acc, self.e.market["market_id"])
+                if rp and rp.get("id"):
+                    self.pos["id"] = rp["id"]
+                    self._log("Id de la posición real recuperado ({}).".format(rp["id"]))
+            except Exception:
+                pass
         try:
             self._gestionar(evs, t)
         except ExecError as err:
@@ -1233,13 +1393,32 @@ class Ejecutor:
         tr, p, e = self.tr, self.pos, self.e
         acc = self.acc
         closed = tr.closed_position(acc, p["id"]) if p.get("id") else None
+        if closed is None and not p.get("id"):
+            # 9.5.7: sin id, entre las cerradas de la cuenta: mismo mercado y lado, abierta a la hora de la entrada
+            try:
+                fila = {"mercado": (e.market or {}).get("market_id"), "lado": "LONG" if p["side"] == 1 else "SHORT",
+                        "apertura_utc": time.strftime("%Y-%m-%d %H:%M", time.gmtime(p["t_open"] / 1000))}
+                closed = _cerrada_parecida(tr.data(tr.get("/v1/positions", account_id=acc, status="closed",
+                                                          limit=50)) or [], fila)
+                if closed:
+                    p["id"] = closed.get("id")
+            except Exception as ex:
+                self._log("No se pudo buscar la posición cerrada: {}".format(ex), "warn", t)
         if closed is None:
             p["missing"] = p.get("missing", 0) + 1
             if p["missing"] < 3:
                 self._log("La posición real ya no está abierta; su cierre aún no aparece en el historial.", "warn", t)
                 return
             closed = {}
-        pnl = float(closed.get("realized_pnl") or 0)
+        if p.get("id") and closed.get("realized_pnl") is None:
+            # 9.5.5: el stream de la cuenta no trae el resultado (va en los fills): se pide la posición por REST
+            try:
+                rest = tr.posicion(p["id"]) or {}
+                closed = dict(rest, **{k: v for k, v in closed.items() if v is not None})
+            except Exception as ex:
+                self._log("No se pudo leer el resultado de la posición: {}".format(ex), "warn", t)
+        neto = resultado_neto(closed)
+        pnl = neto if neto is not None else 0.0
         reason = closed.get("close_reason")
         motivo = p.get("closing") or {"stop_loss": "stop en la cuenta", "take_profit": "objetivo en la cuenta",
                                       "liquidation": "liquidación", "system": "cierre del sistema (fin de semana)"
@@ -1252,6 +1431,12 @@ class Ejecutor:
             notas.append("el modelo sigue con la posición abierta")
         if p.get("partial"):
             notas.append("parcial {:.0f} %".format(p["partial"] * 100))
+        if neto is None:
+            notas.append(PENDIENTE)
+        elif closed.get("fees") not in (None, ""):
+            notas.append("bruto {:+.2f}, comisiones {:.2f}{}".format(
+                float(closed["realized_pnl"]), float(closed["fees"]),
+                ", funding {:+.2f}".format(float(closed["funding"])) if closed.get("funding") not in (None, "") else ""))
         import csv as _csv
         path = e.p("ejecuciones.csv")
         new = not os.path.exists(path)
@@ -1267,11 +1452,17 @@ class Ejecutor:
                         round(p.get("risk_usd") or 0, 2), round(pnl, 2), round(r, 3), closed.get("fees", ""),
                         closed.get("funding", ""), motivo, "; ".join(notas), self.cname, self.cid])
         self.last_action = {"t": int(time.time() * 1000), "msg": "{} cerrado: {:+.2f} $ ({:+.2f} R)".format(S, pnl, r)}
+        if getattr(self.cta, "live", False) and hasattr(e, "al_cerrar_real"):
+            try:            # 9.5.4: la operación del bot muestra el importe exacto de la cuenta real
+                e.al_cerrar_real()
+            except Exception as ex:
+                self._log("No se pudo anotar el importe real en la operación: {}".format(ex), "warn")
         self._log("{} cerrado ({}): {:+.2f} $ ({:+.2f} R real){}.".format(
             S, motivo, pnl, r, " · " + "; ".join(notas) if notas else ""), "warn", t, kind="cierre_real",
             side=S, price=exit_px if exit_px is not None else "", r=round(r, 3))
-        e.notify("ejecucion", "{} <b>{} cerrado en «{}»</b> · {}\n{}\nResultado {:+.2f} $ ({:+.2f} R){}".format(
-            "✅" if pnl > 0 else "❌", S, self._esc(self.cname), self._esc(e.name), self._esc(motivo), pnl, r,
+        e.notify("ejecucion", "{}{} <b>{} cerrado en «{}»</b> · {}\n{}\nResultado {:+.2f} $ ({:+.2f} R){}".format(
+            "💶 <b>REAL</b> · " if getattr(self.cta, "live", False) else "", "✅" if pnl > 0 else "❌", S,
+            self._esc(self.cname), self._esc(e.name), self._esc(motivo), pnl, r,
             "\n" + self._esc("; ".join(notas)) if notas else ""))
         self.pos = None
         try:
@@ -1284,6 +1475,90 @@ class Ejecutor:
                 rg.real_cerrada(e)
             except Exception as err:
                 e.log("Riesgo global: {}".format(err), "error")
+        if neto is None:          # se vuelve a mirar en un par de minutos
+            threading.Timer(120, self._conciliar_seguro).start()
+
+    # ---------- conciliación (9.5.5) ----------
+    def _conciliar_seguro(self):
+        try:
+            self.conciliar()
+        except Exception as ex:
+            self._log("Conciliación de resultados: {}".format(ex), "warn")
+
+    def _avisar_conciliacion(self, pid, msg):
+        """Una vez por posición: por qué no se pudo leer su resultado (para diagnosticar)."""
+        vistos = self.__dict__.setdefault("_conc_avisos", set())
+        if pid not in vistos:
+            vistos.add(pid)
+            self._log("Conciliación: la posición {} no trae el resultado ({}).".format(pid, msg), "warn")
+
+    def conciliar(self, max_filas=5):
+        """Corrige en ejecuciones.csv los cierres de esta cuenta (últimos 7 días) que se anotaron sin resultado o
+        sin comisiones: pide cada posición por REST y pone su resultado neto. Devuelve cuántas filas corrigió."""
+        import csv as _csv
+        if not self.listo():
+            return 0
+        path = self.e.p("ejecuciones.csv")
+        if not os.path.exists(path):
+            return 0
+        with open(path, encoding="utf-8") as f:
+            rows = list(_csv.DictReader(f))
+        limite = time.strftime("%Y-%m-%d %H:%M", time.gmtime(time.time() - 7 * 86400))
+
+        def falta(r):
+            try:
+                cero = float(r.get("pnl_usd") or 0) == 0
+            except ValueError:
+                cero = True
+            return PENDIENTE in (r.get("notas") or "") or r.get("comisiones") in ("", None) or cero
+        cand = [r for r in rows if r.get("cuenta_id") == self.cid
+                and (r.get("cierre_utc") or "") >= limite and "conciliado" not in (r.get("notas") or "") and falta(r)]
+        n, cerradas = 0, None
+        with prioridad_baja():
+            for r in cand[:max_filas]:
+                pid = r.get("posicion") or ""
+                try:
+                    if pid:
+                        d = self.tr.posicion(pid) or {}
+                    else:            # sin id de posición: la cerrada del mismo mercado y lado, a la hora del cierre
+                        if cerradas is None:
+                            cerradas = self.tr.data(self.tr.get("/v1/positions", account_id=self.acc, status="closed",
+                                                                limit=50)) or []
+                        d = _cerrada_parecida(cerradas, r) or {}
+                        pid = d.get("id") or "(sin id)"
+                except Exception as ex:
+                    d = {}
+                    self._avisar_conciliacion(pid or "(sin id)", "error al pedir la posición: {}".format(ex))
+                neto = resultado_neto(d)
+                if neto is None or d.get("status") not in (None, "closed"):
+                    if d:
+                        self._avisar_conciliacion(pid, "estado {}, campos {}".format(
+                            d.get("status"), ", ".join(sorted(d))[:300]))
+                    continue
+                riesgo = float(r.get("riesgo_usd") or 0)
+                r["pnl_usd"] = round(neto, 2)
+                r["R_real"] = round(neto / riesgo, 3) if riesgo else ""
+                r["comisiones"] = d.get("fees", r.get("comisiones", ""))
+                r["funding"] = d.get("funding", r.get("funding", ""))
+                if not r.get("salida_real") and d.get("exit_price") is not None:
+                    r["salida_real"] = d["exit_price"]
+                notas = [x for x in (r.get("notas") or "").split("; ") if x and x != PENDIENTE]
+                notas.append("conciliado: bruto {:+.2f}, comisiones {}".format(
+                    float(d.get("realized_pnl") or 0), d.get("fees", "–")))
+                r["notas"] = "; ".join(notas)
+                n += 1
+        if n:
+            tmp = path + ".tmp"
+            with open(tmp, "w", newline="", encoding="utf-8") as f:
+                w = _csv.DictWriter(f, fieldnames=EXEC_COLS, extrasaction="ignore")
+                w.writeheader()
+                w.writerows(rows)
+            os.replace(tmp, path)
+            self._log("Resultado real corregido en {} cierre{} de ejecuciones.csv (importe de MyFundedPerps)."
+                      .format(n, "" if n == 1 else "s"))
+            if hasattr(self.e, "al_cerrar_real"):
+                self.e.al_cerrar_real()
+        return n
 
     # ---------- arranque y cierre ----------
     def al_arrancar(self):
@@ -1301,6 +1576,7 @@ class Ejecutor:
                           "otras en ese mercado mientras siga.".format(self.e.market["market_id"]), "warn")
         except Exception as err:
             self._fail("Comprobación de la cuenta al arrancar", err)
+        threading.Thread(target=self._conciliar_seguro, daemon=True, name="conciliar").start()
 
     def cerrar_todo(self, motivo):
         if not self.pos or not self.listo():
@@ -1374,7 +1650,7 @@ class Ejecuciones:
         return [c for c, x in self.ex.items() if x.pos]
 
     def configurado(self):
-        return self.e.P.get("ex_modo") == "sandbox"
+        return self.e.P.get("ex_modo") in ("sandbox", "real")
 
     def activo(self):
         return any(x.activo() for x in self.ex.values())

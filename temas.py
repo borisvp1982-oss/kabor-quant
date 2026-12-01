@@ -26,7 +26,7 @@ import secrets
 import threading
 import time
 
-BASES = ("clasico", "cristal", "lima")
+BASES = ("kabor", "tierra", "clasico", "cristal", "lima")
 CLAVES = {          # clave del archivo -> variable CSS del panel
     "fondo": "--fondo", "paneles": "--panel", "campos": "--bg", "texto": "--ink", "texto_suave": "--muted",
     "lineas": "--rule", "acento": "--gold", "acento_suave": "--gold-soft", "ganancia": "--gain", "perdida": "--loss",

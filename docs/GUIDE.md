@@ -5,25 +5,29 @@
 **Contents**
 
 - [Overview](#overview)
+- [What's new in 9.5–9.7](#whats-new-in-95-97)
 - [Big update: what's new in 9.x](#big-update-whats-new-in-9x)
 - [Architecture](#architecture)
-- [Installation](#installation)
-- [Connecting a MyFundedPerps sandbox account](#connecting-a-myfundedperps-sandbox-account)
+- [Installation step by step](#installation-step-by-step)
+- [Upgrading from an older version](#upgrading-from-an-older-version)
+- [Accounts and API keys](#accounts-and-api-keys)
+- [Live accounts and their guards](#live-accounts-and-their-guards)
 - [Panel and Telegram alerts](#panel-and-telegram-alerts)
 - [Example strategy: Keltner Breakout](#example-strategy-keltner-breakout)
 - [How to create your own strategy](#how-to-create-your-own-strategy)
 - [Workflow: backtest → paper → sandbox](#workflow-backtest--paper--sandbox)
 - [SMT: the MCP connector for Claude](#smt-the-mcp-connector-for-claude)
 - [Risk and safety controls](#risk-and-safety-controls)
+- [Troubleshooting](#troubleshooting)
 - [Roadmap](#roadmap)
 
 ## Overview
 
-KaBor Quant is a self-hosted trading-bot platform for MyFundedPerps (MFP). It runs many strategy bots at once on a Raspberry Pi or any Linux machine. It trades them on paper or in MFP sandbox accounts through the API, and Claude can read the bots and propose trades through KaBor's own MCP server, called SMT.
+KaBor Quant is a self-hosted trading-bot platform for MyFundedPerps (MFP). It runs many strategy bots at once on a Raspberry Pi or any Linux machine. It trades them on paper, in MFP sandbox accounts or, behind strict guards, in live accounts through the API, and Claude can read the bots and propose trades through KaBor's own MCP server, called SMT.
 
-**Modular trading system for MyFundedPerps · Powered by Claude via MCP.** Version 9.4 runs 24/7 on a Raspberry Pi with 9 bots on BTC, ETH, XAU, NAS100 and CRWV. A single bot can now run several strategies at once.
+**Modular trading system for MyFundedPerps · Powered by Claude via MCP.** Version 9.7 runs 24/7 on a Raspberry Pi with 10 bots on BTC, ETH, XAU, NAS100 and CRWV, one of them on a live 10k evaluation account with a fixed \$5 risk. A single bot can run several strategies at once.
 
-*Independent project, not affiliated with or endorsed by MyFundedPerps. Sandbox only. Nothing here is financial advice or a promise of profits or challenge passes; backtest and paper results do not guarantee future results.*
+*Independent project, not affiliated with or endorsed by MyFundedPerps. Nothing here is financial advice or a promise of profits or challenge passes; backtest and paper results do not guarantee future results.*
 
 **Source code:** [github.com/borisvp1982-oss/kabor-quant](https://github.com/borisvp1982-oss/kabor-quant) (Apache License 2.0).
 
@@ -35,7 +39,7 @@ KaBor Quant is a self-hosted trading-bot platform for MyFundedPerps (MFP). It ru
 
 - **Several strategies per bot.** A bot trades one instrument with up to five strategies, each with its own timeframe, settings and direction. It takes one trade at a time, and when two strategies signal on the same candle, a backtest score decides which one goes first.
 
-- **Paper → sandbox with one switch.** The same signals, stops and targets become real orders in one or more MFP sandbox accounts, each with its own API key and risk multiplier.
+- **Paper → sandbox → real.** The same signals, stops and targets become orders in one or more MFP sandbox accounts, each with its own API key and risk multiplier, and, once proven, in a live account behind the [live guards](#live-accounts-and-their-guards). Each move starts a new **stage** with clean statistics; the previous stage's trades are archived.
 
 - **Prop-firm risk layer.** Before every order it checks the trading policy and the remaining daily loss. It adds account lockouts, global daily and weekly limits, and a guard on idempotency keys so a retry never duplicates an order.
 
@@ -52,15 +56,32 @@ KaBor Quant is a self-hosted trading-bot platform for MyFundedPerps (MFP). It ru
 
 - **SMT, the MCP connector.** Claude can read bots, trades and stats, check candles and the trader's chart drawings, and draft manual trade plans. The trader confirms each plan in the panel before anything runs.
 
-**MFP surfaces used**, in **sandbox only**:
+**MFP surfaces used:**
 
-- **Market data WebSocket**, for candles and live prices.
-- **Account stream**, `wss://account-stream…/v1/sandbox/stream`, for orders, fills, positions and balance.
-- **REST API**, for accounts, trading policy, markets, quotes, orders, positions, exit orders, close-all and cancel-all.
+- **Market data WebSocket**, for candles and live prices. Since 1 Dec 2026 it requires compression and a live key (read-only is enough), see [API keys](#3-api-keys-what-you-need).
+- **Account stream**, `wss://account-stream…/v1/sandbox/stream` for sandbox keys and `/v1/stream` for live keys, for orders, fills, positions and balance.
+- **REST API**, for accounts, trading policy, markets, quotes, orders, positions (including each closed position's realized P&L, fees and funding), exit orders, close-all and cancel-all.
 
-Keys must start with `fp_test_`, and any host other than `sandbox.myfundedperpetuals.com` is refused.
+`fp_test_` keys only talk to `sandbox.myfundedperpetuals.com` and `fp_live_` keys only to `developers.myfundedperpetuals.com`; any other combination is refused.
 
 **Who it is for:** funded traders who have a rule-based edge but lose it in execution. KaBor turns the rules into code, runs them without emotion, and enforces the prop firm's limits before the firm has to.
+
+## What's new in 9.5–9.7
+
+Since 9.4, every version with a name brings one big change; patch versions (9.7.1, 9.7.2…) are fixes.
+
+| Version | What's new |
+|---|---|
+| **9.5 — Real money** | **Live accounts** (`fp_live_` keys) behind the [live guards](#live-accounts-and-their-guards). Execution **mode** per bot: paper, sandbox or real; a real bot only uses accounts you tick, never a default one. **Stages:** moving a bot from paper to sandbox or real archives its trades (`bots/<id>/etapas/`) and starts clean statistics. **Exact real P&L:** each closed trade stores what MFP actually booked, net of fees and funding, read from `GET /v1/positions/{id}`; a reconciler fixes any close recorded without it (at start, 2 minutes after a close and every 10 minutes). The REAL tag appears on bot cards and in the menu. |
+| **9.6 — Navy & gold** | A design of its own: the **KaBor** theme (navy and gold from the logo, IBM Plex Sans for text and IBM Plex Mono for every figure, flat terminal-style panels with thin rules) and the **Tierra** theme (warm cream, terracotta, mustard and forest green, Outfit font). Fonts ship inside the program, so the panel works offline. The older Cristal, Lima and Classic themes are still in Settings → Themes, and custom JSON themes can start from any of them. |
+| **9.7 — By asset** | The Overview groups bots **by asset**: one card per asset with live price, 24 h change, a price sparkline and the combined R of its bots, plus REAL/SANDBOX tags. Hover (or tap on a phone) to expand the card with each bot's mode and R or open trade. Click for the **asset page**: totals, a price chart (1 week, 1 month, 6 months) and a table with every bot's mode, accounts, today/week/total R, trades, win rate, profit factor, position and curve. A "By asset / By bot" switch keeps the classic view. |
+| **9.7.4–9.7.6** | **Urgent MFP change of 1 Dec 2026:** the market stream now needs compression and a live key. KaBor uses the `websockets` package (`ws_compat.py`), sends the data key, and waits after a rejected connection instead of retrying in a loop. The setup wizard asks for the data key and keeps settings it doesn't ask about. |
+
+![Overview in the KaBor theme: one card per asset with REAL and SANDBOX tags, price, 24 h change, sparkline and combined R](img/overview.jpg)
+
+![An asset card expanded on hover: each bot with its mode and R, the open trade, trades and win rate](img/asset-hover.jpg)
+
+![Asset page: totals of the asset, price chart with 1 week / 1 month / 6 months, and a table with every bot](img/asset-page.jpg)
 
 ## Big update: what's new in 9.x
 
@@ -107,80 +128,147 @@ Each closed candle flows top to bottom:
 
 The account stream keeps the executor's view of orders and positions up to date without polling.
 
-## Installation
+## Installation step by step
 
-**Why a Raspberry Pi?** KaBor Quant runs 24/7, so the machine matters. A Raspberry Pi:
+This walks through a fresh install on a Raspberry Pi. Any Debian or Ubuntu machine (PC, mini PC, VPS, WSL) works the same way; only step 1 changes.
 
-- costs a fraction of a PC;
-- draws only a few watts;
-- is silent and has no moving parts;
-- has more than enough power for many bots at once.
+**Why a Raspberry Pi?** KaBor runs 24/7. A Raspberry Pi costs a fraction of a PC, draws a few watts, is silent, and has more than enough power for 10–15 bots. A Pi 4 or 5 with 4 GB or more is comfortable; a Pi 3 works with fewer bots.
 
-That makes it the cheapest way to keep the system always on.
+**Run only one copy.** Never run two KaBor instances with the same accounts enabled: each copy would send its own orders and both would share the same API limits. To move to another machine, stop the old one first and copy the whole folder with `data/` and `config.env`.
 
-**Other machines.** Any Linux computer with **Python 3.9 or newer** works the same way: a PC or mini PC, a home server, a VPS, or WSL on Windows. `install.sh` sets everything up on Debian, Ubuntu and their derivatives. On other distributions, install the dependencies (`websocket-client`, `pillow`) and the service by hand. macOS can run it manually.
+### 1. Prepare the machine
 
-**Run only one copy.** Never run two KaBor instances with the same accounts enabled. Each copy would send its own orders, and both would share the same API read limit. To move to another machine, stop the old one first and copy the `data/` folder.
+- Raspberry Pi: flash **Raspberry Pi OS (64-bit, Lite is enough)** with Raspberry Pi Imager. In its settings, set a user, Wi-Fi and enable SSH.
+- Connect by SSH (`ssh user@raspberrypi.local`) and update: `sudo apt update && sudo apt full-upgrade -y`.
+- Check Python: `python3 --version` must say 3.9 or newer (Raspberry Pi OS Bookworm ships 3.11, Trixie 3.13).
+- Set the time zone if needed: `sudo timedatectl set-timezone Europe/Madrid` (KaBor also has `FP_LOCAL_TZ`).
 
-KaBor Quant installs in about five minutes on any Raspberry Pi 3 or newer running Raspberry Pi OS. It needs only Python 3, `websocket-client` and `pillow`, and runs as a system service that restarts by itself.
+### 2. Get the code
 
-1.  Copy the release zip to the Pi and unpack it:
+Either clone the repository:
 
-        cd ~
-        unzip kabor_quant.zip
-        cd kcbot2
-        chmod +x install.sh bot.sh
-        ./install.sh
+    cd ~
+    git clone https://github.com/borisvp1982-oss/kabor-quant.git kcbot2
+    cd kcbot2
 
-2.  Create the panel user (password of 10+ characters, stored only as a scrypt hash):
+or download the release zip from GitHub (Releases → Source code) and unpack it into `~/kcbot2`. **The folder name becomes the service name** (`kcbot2` here); keep it short, without spaces.
 
-        ./bot.sh usuario
+### 3. API keys: what you need
 
-3.  Run the setup wizard and answer `1` to "Panel por HTTPS". A self-signed certificate is created in `data/tls/`.
+KaBor uses up to three kinds of MFP keys. Create them in MyFundedPerps → **Settings → API Keys → Create API Key**.
 
-        ./bot.sh configurar
-        ./bot.sh comprobar     # every line should read [ok]
-        ./bot.sh reiniciar
-        ./bot.sh panel         # prints the panel address
+| Key | Environment / level | What for | Where it goes |
+|---|---|---|---|
+| **Data key** (required) | **Live**, **Read only** | Prices and candles. Since **1 Dec 2026, 17:00 UTC**, the MFP market stream accepts only connections with a live key and compression. Without it no bot gets prices, not even on paper. | `config.env` → `FP_DATA_KEY=fp_live_…` (the wizard asks for it). If empty, KaBor uses the key of your first live account in Accounts. |
+| **Sandbox key** (optional) | **Test (Sandbox)**, **Read And Trade** | Orders in sandbox accounts. One key sees all your sandbox accounts (up to 10, \$100,000 each). | Panel → Accounts. |
+| **Live key** (optional) | **Live**, **Read And Trade**, ideally limited to one challenge account | Orders in a live account, behind the [live guards](#live-accounts-and-their-guards). | Panel → Accounts, with the typed confirmation. |
 
-4.  Open the address in a browser and sign in.
+The market stream allows **5 connections per key**; KaBor uses 2 for prices, plus one account-stream connection per account. If you use the same live key in other programs, create a separate read-only key for `FP_DATA_KEY`.
 
-**Remote access.** Never open the panel port on your router. Use Tailscale instead: `sudo tailscale serve --bg <port>` gives a clean `https://<name>.<tailnet>.ts.net` address with no browser warning.
+### 4. Install
 
-**Updating with a backup.** Keep the release zip in your home folder (`~`), not inside the install folder:
+    chmod +x install.sh bot.sh
+    ./install.sh
 
-    cd ~/kcbot2 && ./bot.sh parar
-    cd ~ && tar czf kcbot2_backup_$(date +%Y%m%d_%H%M).tgz --exclude=venv kcbot2
-    unzip -o ~/kabor_X.Y_raspberry.zip -d ~/kcbot2
-    cd ~/kcbot2 && ./bot.sh arrancar
+`install.sh` (run it as your normal user, not with sudo; it asks for your password when needed):
 
-**Daily commands**
+1. installs `python3`, `python3-venv` and fonts with apt;
+2. creates a virtual environment in `venv/` with **`websockets`** (compressed WebSocket, required by MFP), `websocket-client` and `pillow` (charts in Telegram alerts);
+3. runs the setup wizard (step 5) if there is no `config.env` yet;
+4. runs `--comprobar` (step 6);
+5. installs and enables the system service `kcbot2`, which starts at boot and restarts itself if it stops.
+
+### 5. Configure
+
+    ./bot.sh usuario          # panel user: name and a password of 10+ characters (stored as a scrypt hash)
+    ./bot.sh configurar       # wizard: port, sandbox key, data key, HTTPS, optional API token
+
+In the wizard:
+
+- **Port:** 8083 by default.
+- **Sandbox key:** optional; it becomes the "Principal" account. You can add accounts later in the panel.
+- **Data key:** paste your read-only live key (`fp_live_…`).
+- **HTTPS:** answer `1`. A self-signed certificate is created in `data/tls/`; the browser warns once. If you will only use Tailscale or another HTTPS proxy, answer `0` and set `FP_WEB_PROXY_HTTPS=1`.
+
+Everything is saved in `config.env`, readable only by your user. Settings the wizard doesn't ask about (such as the SMT token) are kept.
+
+### 6. Check and start
+
+    ./bot.sh comprobar        # every line should read [ok]; sends no orders
+    ./bot.sh reiniciar
+    ./bot.sh panel            # prints the panel address, e.g. https://192.168.1.50:8083/
+
+`comprobar` checks the market feed (with your data key), candle history, live subscription, clock offset, strategies, charts, accounts, trading policies and HTTPS. Open the address in a browser, accept the certificate warning once, and sign in.
+
+Within a minute or two every bot should go from **"Loading history"** to **"Looking for signals"** with a live price. If they stay on "Loading history", see [Troubleshooting](#troubleshooting).
+
+### 7. First steps in the panel
+
+1. **Settings → Language** (Spanish, English, French) and **Themes** (KaBor, Tierra, Cristal, Lima, Classic).
+2. **Accounts → Add account:** paste the sandbox key, press "Find this key's accounts", pick one, set a risk multiplier if needed.
+3. **New bot:** pick a strategy (start with *Keltner Breakout* or *EMA crossover*), symbol, timeframe and risk. It starts on **paper**.
+4. Let it run on paper. When you trust it, **Settings → Bot tab → Execution in accounts → Mode `sandbox`**, tick its accounts and save. See [Workflow](#workflow-backtest--paper--sandbox).
+5. Optional: **Alerts** for Telegram, and `./bot.sh conector` for the [SMT connector](#smt-the-mcp-connector-for-claude).
+
+### Remote access
+
+Never open the panel port on your router. Use **Tailscale**: install it on the Pi and your phone, then `sudo tailscale serve --bg 8083` gives a clean `https://<name>.<tailnet>.ts.net` address with no browser warning. Set `FP_WEB_PROXY_HTTPS=1` in that case.
+
+### Daily commands
 
 | Command                    | What it does                                                         |
 |----------------------------|----------------------------------------------------------------------|
 | `./bot.sh logs`            | Live log of every bot                                                |
 | `./bot.sh estado`          | Is the service running                                               |
 | `./bot.sh reiniciar`       | Restart all bots                                                     |
+| `./bot.sh parar` / `arrancar` | Stop / start the service                                          |
 | `./bot.sh comprobar`       | Checks feed, strategies, charts, accounts and HTTPS; sends no orders |
 | `./bot.sh probar FILE`     | Backtests a strategy file on real MFP candles without installing it  |
 | `./bot.sh informe`         | ZIP report of every bot                                              |
+| `./bot.sh pruebas`         | Runs the automatic tests (57, none connects to MFP)                  |
 | `./bot.sh cerrar-sesiones` | Logs out every device (lost phone)                                   |
 
-## Connecting a MyFundedPerps sandbox account
+`config.env` also holds `FP_MAX_BOTS` (active bots at once, 10 by default; raise it on a Pi 4/5), `FP_LOCAL_TZ` and the panel options.
+
+## Upgrading from an older version
+
+Always back up first, and keep the zip in your home folder, not inside the install folder.
+
+1. **If a bot trades a live account, wait until it has no open trade.** Stopping the service doesn't close positions, but nothing will manage them while it is stopped.
+2. Stop, back up, install the new dependency, unpack, start:
+
+        cd ~/kcbot2 && ./bot.sh parar
+        cd ~ && tar czf kcbot2_backup_$(date +%Y%m%d_%H%M).tgz --exclude=venv kcbot2
+        ~/kcbot2/venv/bin/pip install websockets
+        unzip -o ~/kabor_X.Y.Z_raspberry.zip -d ~/kcbot2      # or: cd ~/kcbot2 && git pull
+        cd ~/kcbot2 && ./bot.sh arrancar
+
+3. **From 9.7.4 or older:** add the data key, either `./bot.sh configurar` or a line `FP_DATA_KEY=fp_live_…` in `config.env`, then `./bot.sh reiniciar`.
+4. Reload the panel (Ctrl+F5, or close and reopen the tab on a phone).
+
+**Rolling back:**
+
+    cd ~/kcbot2 && ./bot.sh parar
+    cd ~ && mv kcbot2 kcbot2_discarded && tar xzf kcbot2_backup_YYYYMMDD_HHMM.tgz
+    cd ~/kcbot2 && ./bot.sh arrancar
+
+Your bots, trades, accounts and settings live in `data/` and `config.env`; updates never touch them.
+
+## Accounts and API keys
 
 One `fp_test_` key is enough to connect every sandbox account you own; each bot then picks which accounts it trades.
 
-1.  **Create a test key.** MyFundedPerps → Settings → API Keys → Create API Key, environment **Test (Sandbox)**, level **Read And Trade**. If you have no sandbox account yet, one is created with \$100,000. You can create up to 10 sandbox accounts there; the key sees all of them.
+1.  **Add the account in KaBor.** Panel → **Accounts** → Add account: a name, the key, then "Find this key's accounts" and pick one. Set a **risk multiplier** if needed (0.5 = half the bot's risk in this account). Keys are saved in `data/cuentas.json`, readable only by your user, and the panel shows only their last 4 characters.
 
-2.  **Add the account in KaBor.** Panel → **Cuentas** (Accounts) → Add account: a name, the key, then "Find this key's accounts" and pick one. Set a **risk multiplier** if needed (0.5 = half the bot's risk in this account). Keys are saved in `data/cuentas.json`, readable only by your user, and the panel shows only their last 4 characters.
+2.  **Turn on "Send orders".** This is the global switch.
 
-3.  **Turn on "Enviar órdenes"** (Send orders). This is the global switch.
+3.  **Point a bot at it.** Bot → Settings → «Bot» tab → Execution in accounts → Mode `sandbox` (or `real`), tick its accounts, set risk per trade (start at 0.25 % or a fixed \$ amount) and save.
 
-4.  **Point a bot at it.** Bot → Settings → «Bot» tab → Sandbox execution → Mode `sandbox`, tick its accounts, set risk per trade (start at 0.25 % or a fixed \$ amount) and save.
+4.  **Check.** `./bot.sh comprobar` reads every account and its trading policy without sending orders.
 
-5.  **Check.** `./bot.sh comprobar` reads every account and its trading policy without sending orders.
+A bot sends orders only when **both** switches are on: "Send orders" in Accounts and the bot's Mode. Otherwise it stays on paper. A sandbox bot never uses a live account, and a real bot uses only the live accounts you tick: there is no default live account.
 
-A bot trades for real only when **both** switches are on: "Send orders" in Accounts and "Mode: sandbox" in the bot. Otherwise it stays on paper.
+The **Accounts** page shows each account's P&L today, the MFP daily-loss bar with the auto-lock mark, balance, equity, drawdown room, account-stream status, API reads per minute, the bots using it and a lock button. The bot dashboard's **Real result** box shows what each account actually made, in \$ and R, from `ejecuciones.csv`.
 
 **How the model maps to API calls**
 
@@ -190,10 +278,35 @@ A bot trades for real only when **both** switches are on: "Send orders" in Accou
 | moves the stop or target (break-even, trailing, dynamic target) | `PUT /v1/positions/{id}/exit-orders` with `expected_position_size` and `expected_orders`; a 409 rereads and retries once                                                       |
 | takes a partial                                                 | `POST /v1/positions/{id}/close` with a `size`                                                                                                                                  |
 | exits at a candle close                                         | `POST /v1/positions/{id}/close`, market                                                                                                                                        |
-| — the account hits SL/TP on its own                             | the account stream's `position closed` event logs the real P&L in `ejecuciones.csv` (REST `GET /v1/positions?status=closed` only if the stream is down) |
+| — the account hits SL/TP on its own                             | the account stream's `position closed` event, then `GET /v1/positions/{id}` for the realized P&L, fees and funding; the net result goes to `ejecuciones.csv` |
 | account lock with "close everything"                            | `POST close-all-positions` + `cancel-all-orders`                                                                                                                               |
 
 Order IDs follow `kc<bot>-<account>-<candle>-<side>`, so one signal sent to two accounts never collides, and a retry never doubles an order.
+
+## Live accounts and their guards
+
+Live trading is opt-in, per account and per bot, and protected by guards that the sandbox doesn't need. The reference setup is a 10k evaluation account with one bot, gold only, at a fixed \$5 risk.
+
+> ⚠️ **Real money.** Orders on a live account can lose money and can fail an evaluation or breach a funded account's rules, through strategy losses, slippage, bugs, network problems or MFP outages. Only move a bot to `real` after it has proven itself on paper and sandbox, start with the smallest fixed risk, and keep watching it. You are responsible for every order it sends; the software comes without warranty (Apache 2.0).
+
+**Adding a live account.** Accounts → Add account with an `fp_live_` key. KaBor then requires:
+
+- the **account ID** (no "first active account" guessing);
+- typing the confirmation **`OPERAR EN REAL`**;
+- an **automatic lock**, which cannot be turned off for live accounts.
+
+**Default guards** for a live account (editable in its form, all enforced before every order):
+
+| Guard | Default | Effect |
+|---|---|---|
+| Allowed assets | XAU | Bots on any other asset can't send orders to this account |
+| Max risk per trade | \$10 | An order whose stop would risk more is refused (⛔ Telegram alert) |
+| Max notional per trade | \$5,000 | Same, for position size |
+| Total loss lock | \$200 | Once the account has lost this much since it was added, it locks |
+| Daily auto-lock | \$150, until the next day, closes the bots' trades, strict | Can't be lifted early |
+| Manual plans | Not allowed | SMT plans never go to a live account |
+
+Live keys only talk to `developers.myfundedperpetuals.com`, with MFP's live limit of 60 GETs per minute. A bot switched to **real** starts a new stage, and its trade table shows the exact amount MFP booked for each trade, in bold, net of fees and funding.
 
 ## Panel and Telegram alerts
 
@@ -203,9 +316,7 @@ The panel is where every bot is created, tuned and watched, and Telegram is wher
 
 The panel is available in Spanish, English and French (Settings → Language).
 
-![Overview: one card per bot with today, week and total R, trades, win rate, profit factor and an equity sparkline, plus a live price strip for GOLD, BTC, NAS100 and ETH](img/overview.jpg)
-
-The **Overview** shows every bot at a glance, grouped into algorithmic and manual-plan bots, with a live price strip on top.
+The **Overview** shows the totals of all bots and, by default, one card per **asset** (see [What's new in 9.5–9.7](#whats-new-in-95-97)); the "By bot" switch shows one card per bot instead, as in 9.4. A live price strip runs on top. Clicking an asset opens its page with every bot's breakdown; clicking a bot opens its dashboard, and **Settings** goes straight to its configuration.
 
 ![A bot's dashboard: today and week P&L against its limits, a live candle chart with the Keltner channel lines, the strategy's status sentence and the simulated trade panel](img/bot-dashboard.jpg)
 
@@ -215,7 +326,8 @@ Each **bot dashboard** draws the strategies' lines on a live chart and says in o
 
 | Section                          | What you do there                                                                                                                         |
 |----------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
-| Summary                          | Totals of all bots, one card per bot, live feed status, accounts, Raspberry Pi health, ZIP report                                         |
+| Summary                          | Totals of all bots, one card per asset (or per bot), live feed status, accounts, Raspberry Pi health, ZIP report                          |
+| Asset page                       | Totals of one asset, price chart (1 week / 1 month / 6 months), every bot's mode, accounts, R, trades, win rate, profit factor and position |
 | Bot (Dashboard / Settings)       | Live chart with the strategies' lines, open trade, per-strategy performance, activity log; settings in tabs: the bot's own, then one per strategy |
 | New bot                          | Any installed strategy, or a "Manual plan" bot for SMT plans                                                                              |
 | Statistics                       | Filterable stats across bots, by period, side and unit (R or \$)                                                                          |
@@ -223,10 +335,10 @@ Each **bot dashboard** draws the strategies' lines on a live chart and says in o
 | Plans                            | Analysis chart with drawings and the position tool; manual plans created by you or by Claude                                             |
 | Journal, Monitor, Portfolio      | Notes and tags per trade; drift monitor against each bot's backtest; several bots combined as one account                                 |
 | Payouts and expenses             | Payouts, costs and refunds in euros with receipts, for tax reporting                                                                      |
-| Accounts                         | Each sandbox account: today's P&L, MFP daily-loss bar with the auto-lock mark, balance, equity, drawdown room, account-stream status, API reads per minute, bots using it, lock button |
+| Accounts                         | Each sandbox or live account: today's P&L, MFP daily-loss bar with the auto-lock mark, balance, equity, drawdown room, account-stream status, API reads per minute, bots using it, lock button |
 | Strategies                       | Installed files, which bots use them, upload, download, remove                                                                            |
 | Global risk, Instruments, Alerts | Cross-bot limits; MFP markets; Telegram setup and which alerts to send                                                                    |
-| Settings                         | Password, two-step verification, open sessions per device, UI language, themes, mobile app, system log                                     |
+| Settings                         | Password, two-step verification, open sessions per device, UI language, themes (KaBor, Tierra, Cristal, Lima, Classic and your own JSON themes), menu on the side or on top, mobile app, system log |
 | Help                             | The full user guide in Spanish, English and French, with a settings reference generated from the code                                    |
 
 **Telegram setup:** create a bot with @BotFather, paste its token in Alerts → Check, send `/start` to it, then "Detect my chat" and "Send test message". Commands include `/estado` (status), `/cuentas` (accounts) and `/bloquear <account> [hours]` (lock an account).
@@ -453,7 +565,9 @@ Every strategy goes through the same three stages on the same MFP prices, so a r
 
 3.  **Sandbox.** Switch the bot's Mode to `sandbox` and tick its accounts. The paper model keeps deciding; the executor mirrors it in each account and logs the real fill, P&L in \$ and real R to `ejecuciones.csv`.
 
-4.  **Compare.** The Statistics page and the ZIP report put model and real results side by side, so slippage and missed fills are visible per trade.
+4.  **Real.** When a strategy has proven itself in sandbox, switch the bot to `real` with a live account (see [Live accounts](#live-accounts-and-their-guards)). Its paper and sandbox trades are archived as previous stages, and from then on every trade shows the exact amount MFP booked.
+
+5.  **Compare.** The Statistics page and the ZIP report put model and real results side by side, so slippage and missed fills are visible per trade.
 
 **What the Statistics page shows:** result, profit factor, win rate, expectancy and SQN, max drawdown with dates, streaks, an equity and drawdown curve, a P&L calendar, a weekday × hour heatmap, R distribution, exit reasons, duration vs result, MFE/MAE analysis and a bot ranking.
 
@@ -534,7 +648,8 @@ KaBor is built to protect a funded account before it protects a trade: every ord
 
 | Layer               | What it enforces                                                                                                                                                                                                                                                                                     |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Sandbox-only client | Rejects `fp_live_` keys and any host but `sandbox.myfundedperpetuals.com`                                                                                                                                                                                                                            |
+| Key and host check  | `fp_test_` keys only reach the sandbox host and `fp_live_` keys only the live host; live accounts need an ID, a typed confirmation and a mandatory auto-lock |
+| Live guards         | Per live account: allowed assets, max \$ risk and notional per trade, total-loss lock, no manual plans (see [Live accounts](#live-accounts-and-their-guards)) |
 | Pre-order checks    | Account active; trading policy free of blocks, exposure restrictions, platform halts and competition allowlists; remaining daily loss after a stop-out must stay above a set % (40 % by default); price not already past the stop; fee cost in R; market minimum size, max notional and max leverage |
 | Per-bot guard       | Daily profit/loss limits in R or \$, max trades, max consecutive losses, session hours                                                                                                                                                                                                               |
 | Global risk         | Daily and weekly P&L limits across all bots, and max open trades at once; "pause" until the next day or "stop" until re-enabled                                                                                                                                                                      |
@@ -544,13 +659,15 @@ More safeguards:
 
 - **Idempotent orders.** Only GET requests and writes with an `Idempotency-Key` are retried, so a network retry never doubles an order.
 
-- **API read budget.** Each key stays under 24 GET requests per minute (MFP's sandbox limit is 30). Periodic panel reads yield to trading, and a 429 makes every read on that key wait the full `Retry-After`.
+- **API read budget.** Each key stays under its GET limit (24 per minute in sandbox, where MFP allows 30; 60 on live). Periodic panel reads yield to trading, and a 429 makes every read on that key wait the full `Retry-After`.
 
 - **Trader Lockout aware.** If the MFP web lockout is on, KaBor detects the first rejection, locks the account until the same time and stops touching it.
 
 - **Foreign positions are left alone.** If a market already holds a position the bot did not open, it neither manages it nor opens another.
 
 - **No stale signals.** After a restart, signals from old candles never send orders.
+
+- **No reconnection storms.** If MFP rejects the market-data connection (key, compression or limits), KaBor waits 5 minutes or MFP's `Retry-After` instead of retrying, so it never burns the 30 connections per minute MFP allows per IP.
 
 - **One bot per market per account,** so two bots never share a position.
 
@@ -562,13 +679,31 @@ KaBor follows MFP's rules for bots and automation.
 
 | MFP rule                                                          | KaBor today                                                                                                                                                                                                   |
 |-------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Build and test with an `fp_test_` sandbox key                     | Enforced in code: `fp_live_` keys and any non-sandbox host are refused                                                                                                                                        |
+| Build and test with an `fp_test_` sandbox key                     | Every bot starts on paper, then sandbox; live is opt-in per account and bot, behind the live guards, and each key is bound to its own host |
+| Use a live key and compression for market data (since 1 Dec 2026) | `FP_DATA_KEY` (read-only live key) and `permessage-deflate` via `websockets`; 2 market connections, within the 5 per key |
 | Send an idempotency key when creating orders, reuse it on retries | Every order and close carries a fixed `Idempotency-Key` per bot, account and signal                                                                                                                           |
 | Back off on 429 / 503 and honour Retry-After                      | A 429 waits the full `Retry-After` (up to 120 s) and pauses every read on that key; 503 retries back off; only reads and idempotent writes are retried; `X-RateLimit-Warning` headers are logged |
 | Keep API keys out of browser code, URLs, logs and commits         | Keys live in `data/cuentas.json` (owner-only); the panel shows the last 4 characters; the public package excludes `data/` and a scanner blocks any key before zipping                                         |
 | Use read-only access for watch-only tools                         | The SMT connector cannot trade; it only creates plans the trader must confirm                                                                                                                                 |
 | Don't exploit simulated fills, price feeds or latency             | Signals use closed candles only; entries go at market at the next open with the real fill logged                                                                                                              |
-| Use the WebSocket stream instead of polling                       | **Yes.** Market data uses the market WebSocket. Orders, fills and positions come from the account stream (`/v1/sandbox/stream`, one connection per key, with resume). REST is only a fallback while the stream reconnects. |
+| Use the WebSocket stream instead of polling                       | **Yes.** Market data uses the market WebSocket. Orders, fills and positions come from the account stream (`/v1/sandbox/stream` or `/v1/stream`, one connection per key, with resume). REST is only a fallback while the stream reconnects, plus one read per closed position for its exact P&L. |
+
+## Troubleshooting
+
+Start with the log: `./bot.sh logs` (live) or `journalctl -u kcbot2 --since "-15 min" --no-pager` (replace `kcbot2` with your folder name).
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Every bot stuck on **"Loading history"**, no prices, no charts | Since 1 Dec 2026 MFP rejects market connections without compression or a live key. The log shows `compression_required`, `401` or "MyFundedPerps requires a live key" | Update to 9.7.6, `~/kcbot2/venv/bin/pip install websockets`, set `FP_DATA_KEY=fp_live_…`, `./bot.sh reiniciar`. After a rejection KaBor waits 5 minutes before trying again |
+| Log: "MyFundedPerps pide esperar" or 429 | Too many connections or reads | Nothing to do: KaBor waits for MFP's `Retry-After`. Don't run a second copy or other tools with the same key |
+| Sandbox accounts stay on **"connecting"** | Usually a consequence of the row above (all connections from your IP were used up) or an invalid key (401) | Fix the data key first; check the key in Accounts |
+| Account says **403** | MFP blocks sandbox access after 90 days without buying a challenge | Buy or renew a challenge, or use paper |
+| Panel doesn't load or F5 hangs | Before 9.7.5, hung chart requests could fill the browser's connections | Update; close the tab and reopen |
+| `./bot.sh logs` shows nothing | Wrong service name | The service is named after the folder: `systemctl status kcbot2` |
+| Real trade shows `PENDIENTE` or no \$ amount | MFP hadn't booked the P&L yet | The reconciler fixes it within 2–10 minutes |
+| A theme looks wrong after updating | Cached files | Ctrl+F5, or Settings → Themes and pick it again |
+
+If something else breaks, `./bot.sh comprobar` and `./bot.sh informe` give a full picture without sending orders.
 
 ## Roadmap
 
@@ -583,14 +718,17 @@ KaBor Quant is public on GitHub and runs daily in sandbox on the MFP API and str
 | Strategy gallery with documented backtests | Ready-to-test examples for new users |
 | English and French Telegram alerts and system log | The panel and the help are already translated |
 | Optional integration with the MFP MCP server and CLI | Account actions from Claude alongside SMT |
-| Live keys (`fp_live_`) | Only after the strategies prove robust on enough sandbox trades |
+| La segunda opinión (9.8) | Claude reviews each closed trade against its plan and the candles, writes the note in the Journal, and reads the MFP evaluation status (daily loss left, drawdown, target) through SMT |
+| Exact MFP amounts for sandbox bots | Sandbox trade tables show what MFP booked, like live bots |
 
-**Tests.** `./bot.sh pruebas` runs 22 automatic tests in a few seconds, standard library only (`tests/`). None of them connects to MFP. They cover:
+**Tests.** `./bot.sh pruebas` runs 57 automatic tests in a few seconds, standard library only (`tests/`). None of them connects to MFP. They cover:
 
 - the engine and backtester;
 - several strategies per bot: one trade at a time, owner-managed exits, per-strategy direction and timeframe;
 - the read limiter and 429 handling;
 - the account stream against a local simulated sandbox;
+- live accounts end to end against a simulated live host: guards, migration, exact net P&L and reconciliation;
+- bot stages and real amounts;
 - the MCP connector and its annotations;
 - the translation dictionaries.
 

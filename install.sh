@@ -24,7 +24,7 @@ sudo apt-get install -y libjpeg-dev zlib1g-dev >/dev/null 2>&1 || true
 echo "== 2/5 Entorno de Python"
 [ -d "$DIR/venv" ] || python3 -m venv "$DIR/venv"
 "$DIR/venv/bin/pip" install -q --upgrade pip
-"$DIR/venv/bin/pip" install -q "websocket-client>=1.2"
+"$DIR/venv/bin/pip" install -q "websocket-client>=1.2" "websockets>=13"
 if ! "$DIR/venv/bin/pip" install -q "pillow>=9.0"; then
   echo "AVISO: no se pudo instalar Pillow. Todo funciona igual, pero los avisos de Telegram irán sin gráfico."
 fi

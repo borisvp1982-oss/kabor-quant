@@ -10,7 +10,7 @@
     <div><b>Plan manuel</b><span>Votre analyse transformée en règles : le bot l’exécute quand les conditions sont remplies.</span></div>
     <div><b>SMT</b><span>Le connecteur avec Claude : lit les bots, les bougies et vos dessins, et propose des plans. Il ne trade jamais seul.</span></div>
   </div>
-  <p class="ay-nota"><b>Sandbox uniquement.</b> KaBor refuse les clés <code>fp_live_</code> et tout serveur autre que le sandbox de MFP. Rien de ce qu’il fait n’est un conseil financier : les résultats du backtest et du papier ne garantissent pas les résultats futurs.</p>
+  <p class="ay-nota"><b>Sandbox et, depuis la 9.5, comptes réels avec garde-fous.</b> Chaque clé ne va qu’à son serveur : <code>fp_test_</code> au sandbox de MFP et <code>fp_live_</code> à la production. Rien de ce que fait KaBor n’est un conseil financier : les résultats du backtest et du papier ne garantissent pas les résultats futurs.</p>
 </section>
 
 <section id="primeros-pasos">
@@ -52,6 +52,7 @@
   <ul>
     <li><b>Suspendre les entrées</b> : plus de nouvelles opérations ; celle qui est ouverte garde son stop et son objectif.</li>
     <li><b>Archiver</b> : il cesse de fonctionner et est conservé avec tout son historique. Il se réactive depuis la Vue d’ensemble.</li>
+    <li><b>Nouvelle étape</b> : enregistre les opérations jusqu’ici avec leur résumé (opérations, R, PF, réussite, drawdown) et leur CSV, et les statistiques du bot, le gardien, le journal et la progression du test repartent de zéro. Elle se fait toute seule quand le bot passe en mode <code>real</code> (réel), pour que tu ne voies que le compte réel. Les étapes précédentes restent dans « Contrôle du bot » et dans le rapport ZIP.</li>
     <li>États : « Recherche de signaux », « Opération ouverte », « Chargement de l’historique », « En pause », « Arrêté par le gardien », « Erreur de la stratégie ».</li>
   </ul>
 </section>
@@ -238,10 +239,25 @@ python analizar_estrategias.py --archivo desglose_BTC_15m_2026-11-25.json</code>
   <ol>
     <li>Dans MFP → Paramètres → API Keys, créez une clé <b>Test (Sandbox)</b> avec l’accès <b>Read And Trade</b> (elle commence par <code>fp_test_</code>).</li>
     <li>Panneau → <b>Comptes</b> → « Ajouter un compte » : nom, clé, « Rechercher les comptes de cette clé », choisissez le compte et activez l’envoi des ordres.</li>
-    <li>Dans le bot → onglet Bot → <b>Exécution en sandbox</b> : mode <code>sandbox</code>, ses comptes et le risque par opération (commencez bas).</li>
+    <li>Dans le bot → onglet Bot → <b>Exécution sur les comptes</b> : mode <code>sandbox</code>, ses comptes et le risque par opération (commencez bas).</li>
   </ol>
   <figure><img src="/ayuda/img/fr/cuentas.jpg" alt="Comptes"></figure>
   <p>Avant chaque ordre sont vérifiés le compte, sa trading policy, la <b>perte journalière</b> restante après le stop, que le prix n’ait pas déjà dépassé le stop, le coût, la taille minimale, le nominal et le levier. Chaque ordre porte une clé d’idempotence (il n’est jamais dupliqué) et les nouvelles tentatives respectent les limites de l’API. Les clés ne s’affichent que par leurs 4 derniers caractères.</p>
+  <h3>Comptes réels (depuis la 9.5)</h3>
+  <p>Pour essayer un bot sur un compte d’évaluation ou financé de MyFundedPerps :</p>
+  <ol>
+    <li>Dans MFP → Paramètres → API Keys, crée une clé <b>Live</b> de niveau <b>Read And Trade</b> et limite-la à <b>ce seul compte</b> (elle commence par <code>fp_live_</code>). Ainsi, même en cas de problème, la clé n’atteint pas tes autres comptes.</li>
+    <li>Tableau de bord → <b>Comptes</b> → « Ajouter un compte » : colle la clé, clique sur « Chercher les comptes de cette clé » et choisis le compte. Le bloc <b>Compte réel</b> apparaît : remplis ses garde-fous et écris <code>OPERAR EN REAL</code> pour confirmer.</li>
+    <li>Dans le bot → <b>Exécution sur les comptes</b> : mode <code>real</code> (réel), choisis ce compte dans « Comptes » et mets un risque fixe en $ inférieur au maximum du compte. Dans le menu, le bot affiche l’étiquette <b>RÉEL</b> au lieu de SBX. En mode <code>sandbox</code>, les comptes réels ne sont jamais utilisés.</li>
+  </ol>
+  <p>Avant chaque ordre sur un compte réel, KaBor vérifie avec le compte tout juste lu :</p>
+  <ul>
+    <li><b>Actifs autorisés</b> : seulement ceux de la liste (NAS100 et XYZ100 comptent comme le même).</li>
+    <li><b>Ni plans manuels ni SMT</b> : les bots « Plan manuel » n’y opèrent jamais, donc rien de ce que propose Claude n’atteint un compte réel.</li>
+    <li><b>Risque et notionnel maximum par trade</b> : si le bot demande plus (multiplicateur compris), l’ordre ne part pas.</li>
+    <li><b>Perte du jour</b> (blocage automatique obligatoire) et <b>perte totale</b> depuis le solde initial : aucun ordre dont le stop les dépasserait. Une fois la perte totale atteinte, les positions des bots sont fermées et le compte reste bloqué sans date ; pour continuer, augmente la limite et débloque-le.</li>
+  </ul>
+  <p>Chaque ordre réel arrive sur Telegram marqué <b>REAL</b>, avec le glissement par rapport au prix de référence. Un compte réel n’est jamais le compte par défaut des bots sans comptes choisis. Chez MFP, les clés réelles ont 60 lectures par minute (30 en sandbox) ; KaBor reste à 24.</p>
   <h3>Stream du compte et limite de lectures</h3>
   <p>MyFundedPerps limite les lectures (GET) à <b>30 par minute et par clé</b> en sandbox ; envoyer, modifier ou fermer des ordres ne compte pas. Depuis la 9.4, KaBor ouvre un <b>stream du compte</b> par clé : MFP lui envoie aussitôt chaque changement d’ordres, d’exécutions, de positions et de solde, donc il ne consulte plus la position à chaque bougie ni l’ordre jusqu’à son exécution. Une entrée passe d’environ 12 lectures à 1–3, et une clôture à aucune.</p>
   <ul>
