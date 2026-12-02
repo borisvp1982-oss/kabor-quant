@@ -75,6 +75,9 @@ nano config.env           # add FP_DATA_KEY=fp_live_… (read-only live key, nee
 ```
 
 Then: panel → Accounts → add your `fp_test_` key (MFP → Settings → API Keys, Test, Read And Trade).
+For the panel away from home, the **phone app** and **Claude via SMT** you need Tailscale (free) or another HTTPS route: see
+[Remote access, phone app and the SMT connector](docs/GUIDE.md#remote-access-phone-app-and-the-smt-connector).
+Without a public HTTPS address Claude can't reach the connector.
 The [step-by-step guide](docs/GUIDE.md#installation-step-by-step) explains every command and what you should see.
 
 ## Strategies
@@ -100,7 +103,7 @@ commented) and read `ESTRATEGIAS.md`. Test any file on real MFP candles without 
 ## Documentation
 
 - [Builder's guide](docs/GUIDE.md): architecture, step-by-step installation, accounts and keys, live trading
-  guards, the panel, strategies, the SMT connector, risk controls and troubleshooting.
+  guards, remote access and the phone app, the panel, strategies, the SMT connector, risk controls and troubleshooting.
 - Built-in help in the panel (Spanish, English, French), with a settings reference generated from the code.
 - Spanish docs: [`LEEME.md`](LEEME.md) (changelog and install notes) and [`ESTRATEGIAS.md`](ESTRATEGIAS.md).
 - [PDF guide](docs/KaBor_Quant_Builders_Guide.pdf) (version 9.4, older).

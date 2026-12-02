@@ -12,6 +12,7 @@
 - [Upgrading from an older version](#upgrading-from-an-older-version)
 - [Accounts and API keys](#accounts-and-api-keys)
 - [Live accounts and their guards](#live-accounts-and-their-guards)
+- [Remote access, phone app and the SMT connector](#remote-access-phone-app-and-the-smt-connector)
 - [Panel and Telegram alerts](#panel-and-telegram-alerts)
 - [Example strategy: Keltner Breakout](#example-strategy-keltner-breakout)
 - [How to create your own strategy](#how-to-create-your-own-strategy)
@@ -212,7 +213,7 @@ Within a minute or two every bot should go from **"Loading history"** to **"Look
 
 ### Remote access
 
-Never open the panel port on your router. Use **Tailscale**: install it on the Pi and your phone, then `sudo tailscale serve --bg 8083` gives a clean `https://<name>.<tailnet>.ts.net` address with no browser warning. Set `FP_WEB_PROXY_HTTPS=1` in that case.
+Never open the panel port on your router. To use the panel from your phone, install it as an app, or connect Claude through the SMT connector, follow [Remote access, phone app and the SMT connector](#remote-access-phone-app-and-the-smt-connector).
 
 ### Daily commands
 
@@ -307,6 +308,89 @@ Live trading is opt-in, per account and per bot, and protected by guards that th
 | Manual plans | Not allowed | SMT plans never go to a live account |
 
 Live keys only talk to `developers.myfundedperpetuals.com`, with MFP's live limit of 60 GETs per minute. A bot switched to **real** starts a new stage, and its trade table shows the exact amount MFP booked for each trade, in bold, net of fees and funding.
+
+## Remote access, phone app and the SMT connector
+
+At home, the panel works at `https://<pi-ip>:8083` with KaBor's own certificate (the browser warns once). Three things need more than that:
+
+| You want… | You need | Recommended |
+|---|---|---|
+| The panel away from home | A private route to the Pi | **Tailscale** (`tailscale serve`) |
+| The **phone app** (installable panel) | HTTPS with a **valid** certificate: Android and iPhone don't install web apps from a self-signed certificate | **Tailscale** (`*.ts.net` certificate) |
+| **Claude connected through SMT** | A **public** HTTPS address: Claude's servers call the connector from the internet | **Tailscale Funnel**, publishing only `/mcp` |
+
+**Without a public HTTPS address, Claude can't reach SMT.** Tailscale is the simplest way and is free for personal use; alternatives are at the end of this section.
+
+### Step 1. Tailscale on the Pi
+
+1. Create a free account at tailscale.com (Google, Microsoft, GitHub or Apple login).
+2. On the Pi:
+
+        curl -fsSL https://tailscale.com/install.sh | sh
+        sudo tailscale up            # opens a login link: open it and approve the Pi
+
+3. In the Tailscale admin console → **DNS**: turn on **MagicDNS** and **HTTPS Certificates**.
+4. Find the Pi's name: `tailscale status` (for example `kabor.tail1234.ts.net`).
+
+### Step 2. The panel through Tailscale
+
+Publish the panel inside your tailnet only (never on the internet):
+
+    # if KaBor runs its own HTTPS (you answered 1 in ./bot.sh configurar):
+    sudo tailscale serve --bg https+insecure://127.0.0.1:8083
+    # if KaBor runs plain HTTP (you answered 0):
+    sudo tailscale serve --bg http://127.0.0.1:8083
+
+Then add `FP_WEB_PROXY_HTTPS=1` to `config.env` and `./bot.sh reiniciar`, so session cookies stay secure behind the proxy. `tailscale serve status` shows the address: `https://<name>.<tailnet>.ts.net`. The home address `https://<pi-ip>:8083` keeps working.
+
+### Step 3. Tailscale on the phone
+
+Install **Tailscale** from the App Store or Google Play, sign in with the same account, and switch it on. Open `https://<name>.<tailnet>.ts.net` in the browser: no certificate warning.
+
+**Leave Tailscale connected.** Without an exit node it only carries traffic to your own devices (the Pi); the rest of the phone's internet goes out normally, and the battery cost is small. A web app can't switch a VPN on or off. If you want automation: on iPhone, Tailscale's *VPN On Demand* connects by network type (for example only on mobile data); on Android you can exclude apps from Tailscale; both have a quick toggle (Control Center / quick settings).
+
+### Step 4. Install the KaBor app
+
+Open the panel at the `ts.net` address and sign in, then:
+
+- **Android (Chrome or Brave):** menu ⋮ → **Install app** (or **Add to Home screen**).
+- **iPhone (Safari):** Share → **Add to Home Screen**.
+- **Windows / Mac (Chrome or Edge):** the install icon in the address bar.
+
+It opens full screen with the KaBor icon. Settings → **Mobile app** explains it too.
+
+**No install option?** You are on the self-signed address (`https://<pi-ip>:8083`): use the `ts.net` one. On iPhone, only Safari can add it. If the old icon or an old version persists, remove the app and add it again.
+
+### Step 5. Connect Claude (SMT)
+
+1. Create the connector token and restart:
+
+        ./bot.sh conector        # prints the path /mcp/<token>
+        ./bot.sh reiniciar
+
+2. Publish **only** the `/mcp` path on the internet with Funnel (port 443, 8443 or 10000):
+
+        # KaBor with its own HTTPS:
+        sudo tailscale funnel --bg --https=8443 --set-path=/mcp https+insecure://127.0.0.1:8083/mcp
+        # KaBor with plain HTTP:
+        sudo tailscale funnel --bg --https=8443 --set-path=/mcp http://127.0.0.1:8083/mcp
+
+   The first time, Tailscale may print a link to enable Funnel for your tailnet: open it and approve. Check with `tailscale funnel status`.
+
+3. In Claude: **Settings → Connectors → Add custom connector**, name it `SMT` and paste:
+
+        https://<name>.<tailnet>.ts.net:8443/mcp/<token>
+
+   Custom connectors depend on your Claude plan. SMT needs no API key.
+
+4. Test it: ask Claude "use SMT and show me my bots".
+
+**The token is the password.** Anyone with the full URL can read your bots and create *pending* plans (never confirm or trade them). Don't share it; to change it, delete `FP_MCP_TOKEN` from `config.env`, run `./bot.sh conector` again, restart and update the URL in Claude. The panel stays private: Funnel only publishes `/mcp`.
+
+### Alternatives to Tailscale
+
+- **Your own VPN** (WireGuard on the Pi or the router's built-in VPN): private access with no third-party service. It needs a UDP port forwarded and a public IP (not CG-NAT); the certificate stays self-signed, so the phone app may not install. It doesn't give Claude a public address.
+- **Cloudflare Tunnel, or your own domain** with a reverse proxy (Caddy, nginx) and Let's Encrypt: a public HTTPS address for SMT. Publish only `/mcp/…`, never the whole panel.
 
 ## Panel and Telegram alerts
 
@@ -621,7 +705,7 @@ This plan was created through the connector's `kabor_crear_plan` tool. It waits 
 
 Then «Create plan from chart» fills the plan form. Claude can read the same drawings through `kabor_dibujos` and check them against the candles before proposing a plan.
 
-**Connecting it.** `./bot.sh conector` creates a secret token and prints the path `/mcp/<token>`. Publish only that path over public HTTPS, for example `sudo tailscale funnel --bg --https=8443 --set-path=/mcp http://127.0.0.1:8083/mcp`, so the panel itself stays private. Then add `https://<machine>.<tailnet>.ts.net:8443/mcp/<token>` as a custom connector in Claude (Settings → Connectors). It uses your Claude plan, with no separate API key. The token is the password: never share the URL.
+**Connecting it.** SMT needs a **public HTTPS address**, because Claude calls it from the internet. The step-by-step setup with Tailscale Funnel, publishing only `/mcp` so the panel stays private, is in [Step 5. Connect Claude (SMT)](#step-5-connect-claude-smt). It uses your Claude plan, with no separate API key. The token is the password: never share the URL.
 
 **Typical session:**
 
@@ -699,6 +783,8 @@ Start with the log: `./bot.sh logs` (live) or `journalctl -u kcbot2 --since "-15
 | Sandbox accounts stay on **"connecting"** | Usually a consequence of the row above (all connections from your IP were used up) or an invalid key (401) | Fix the data key first; check the key in Accounts |
 | Account says **403** | MFP blocks sandbox access after 90 days without buying a challenge | Buy or renew a challenge, or use paper |
 | Panel doesn't load or F5 hangs | Before 9.7.5, hung chart requests could fill the browser's connections | Update; close the tab and reopen |
+| Claude says the SMT connector can't connect | No public HTTPS address, Funnel off, wrong token or KaBor with its own HTTPS behind an `http://` target | Follow [Step 5](#step-5-connect-claude-smt); `tailscale funnel status`; use `https+insecure://` if KaBor runs its own HTTPS |
+| No "Install app" option on the phone | Self-signed certificate | Open the panel at the `ts.net` address ([Step 4](#step-4-install-the-kabor-app)) |
 | `./bot.sh logs` shows nothing | Wrong service name | The service is named after the folder: `systemctl status kcbot2` |
 | Real trade shows `PENDIENTE` or no \$ amount | MFP hadn't booked the P&L yet | The reconciler fixes it within 2–10 minutes |
 | A theme looks wrong after updating | Cached files | Ctrl+F5, or Settings → Themes and pick it again |
